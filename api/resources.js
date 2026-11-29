@@ -559,7 +559,7 @@ const RESOURCES = {
     order: 'data_date DESC NULLS LAST, id DESC',
     fields: [
       ['id', 'id', 't'], ['dataDate', 'data_date', 'd'], ['goods', 'goods', 't'],
-      ['from', 'from_station', 't'], ['to', 'to_station', 't'], ['price', 'price', 'nn'],
+      ['from', 'from_place', 't'], ['to', 'to_place', 't'], ['price', 'price', 'nn'],
       ['remark', 'remark', 't'], ['evidences', 'evidences', 'j'],
       ['uploader', 'uploader', 't'], ['uploadedAt', 'uploaded_at', 'dts'],
     ],

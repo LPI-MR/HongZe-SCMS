@@ -35,6 +35,11 @@
   const hz = window.HZData;
   const $ = id => document.getElementById(id);
 
+  // 编辑态：带 ?id= 进入时为「订单录入（编辑）」——统一第①步的唯一实现，
+  // 替代原 order-form 旧页，避免两套表单/校验/口径并存。
+  const editId = new URLSearchParams(location.search).get('id') || '';
+  let editingOrder = null;
+
   const els = {
     banner: $('subject-banner'),
     sumSubject: $('sum-subject'),
@@ -51,12 +56,15 @@
     port: $('f-port'), panelPort: $('panel-port'),
     arrivalAt: $('f-arrivalAt'), departAt: $('f-departAt'),
     arrivalAtValue: $('f-arrivalAt-value'), departAtValue: $('f-departAt-value'),
+    pageTitle: $('page-title'), pageSub: $('page-sub'),
+    custSection: $('cust-section'), custList: $('cust-list'),
+    custDiff: $('cust-diff'), sumCust: $('sum-cust'), btnAddCust: $('btn-add-cust'),
     wharfChips: $('wharf-chips'), wharfHint: $('wharf-hint'),
     vessel: $('f-vessel'),
     destStations: $('dest-stations'), destYards: $('dest-yards'), destSteels: $('dest-steels'),
     destPath: $('dest-path'), destClear: $('dest-clear'),
-    planStatus: $('plan-status'), planGrid: $('plan-grid'), planFail: $('plan-fail'),
-    planRetry: $('plan-retry'),
+    planStatus: $('plan-status'), planFail: $('plan-fail'),
+    planRetry: $('plan-retry'), channelBlock: $('channel-block'),
     vesselType: $('v-type'),
     btnSubmit: $('btn-submit'), btnReset: $('btn-reset'),
     successMask: $('success-mask'), successOrderId: $('success-order-id'),
@@ -75,6 +83,7 @@
 
   const state = {
     subjectRes: null,          // 登录主体解析结果（F2/E1/TBD-01）
+    custRows: [],              // 客户分配行（编辑态）：[{id,name,qty}]
     hzMines: [],               // 矿山管理原始数据（品类映射用）
     mineOptions: [],           // 合并后的矿山选项 [{name, categories, grade}]
     mineProducts: [],          // 当前矿山的产品明细（货物名称下拉，矿山管理 products_ext 同源）
@@ -89,6 +98,8 @@
     dest: { station: '', yard: '', steel: '', auto: false }, // 目的地级联状态
     wharfs: [],                // 已选码头（保持点选顺序）
     plansRes: null,            // 最近一次智能方案计算结果（运力预填用）
+    channelsRes: null,         // 通道组合优化输出 {combos, selectedIds}（F4 扩展）
+    channelToken: 0,           // 通道异步结果防串扰令牌
     submitting: false,         // E8 防重标志
     savedOrder: null,          // 提交成功后的订单（成功浮层跳转携带 id 用）
   };
@@ -562,46 +573,166 @@
       // E6：生成失败，展示重试入口
       state.planError = true;
       state.plansRes = null;
-      els.planGrid.hidden = true;
-      els.planGrid.innerHTML = '';
+      state.channelsRes = null;
       els.planStatus.hidden = true;
       els.planFail.hidden = false;
+      renderChannels();
       els.sumPlan.textContent = '生成失败';
       return;
     }
     state.plansRes = res;
-    renderPlans(res);
+    renderPlanStatus(res);
+    // 通道组合为智能方案唯一展示（原 plans[] 双轨已合并）
+    refreshChannels();
   }
 
-  function renderPlans(res) {
+  // 仅更新方案状态提示（方案卡由通道组合列表统一渲染）
+  function renderPlanStatus(res) {
     els.planFail.hidden = true;
     els.planStatus.hidden = false;
     if (!res.triggered) {
-      els.planGrid.hidden = true;
-      els.planGrid.innerHTML = '';
       els.planStatus.className = 'plan-status';
       els.planStatus.textContent = '补全「' + res.missing.join('、') + '」后自动生成运输方案';
       els.sumPlan.textContent = '待触发';
       return;
     }
     els.planStatus.className = 'plan-status ok';
-    els.planStatus.textContent = '已自动生成 3 套方案（' + res.line + '）· 随输入自动刷新 · ' + res.computed_at;
-    els.planGrid.hidden = false;
-    els.planGrid.innerHTML = res.plans.map(planCardHtml).join('');
+    els.planStatus.textContent = '已自动生成可行通道组合（' + res.line + '）· 按全链路总成本升序 · 随输入自动刷新';
     els.sumPlan.textContent = '已生成';
   }
 
-  function planCardHtml(p) {
-    return '<div class="plan-card">' +
-      '<div class="plan-card-head"><span class="plan-label">' + esc(p.label) + '</span>' +
-      (p.tag ? '<span class="plan-tag">' + esc(p.tag) + '</span>' : '') +
+  /* ==================== 智能通道组合（F4 扩展） ==================== */
+
+  // 优化器输出 → 页面状态：全部可行组合按全链路总成本升序，默认勾选首个精确计价组合
+  async function refreshChannels() {
+    const res = state.plansRes;
+    const token = ++state.channelToken;
+    if (!window.HZChannelOptimizer || !res || !res.triggered) {
+      state.channelsRes = null;
+      renderChannels();
+      return;
+    }
+    const core = collectCore();
+    const category = (els.category && els.category.value.trim()) || '';
+    try {
+      const datasets = await Promise.all([
+        HZDB.get('ports'), HZDB.get('rails'), HZDB.get('stations'),
+        HZDB.get('warehouses'), HZDB.get('fleets'),
+        HZDB.get('truckPrices'), HZDB.get('railPrices'),
+      ]);
+      if (token !== state.channelToken) return; // 输入已变化，丢弃过期结果
+      const out = window.HZChannelOptimizer.build({
+        port: core.port,
+        destination: core.destination,
+        tonnage: Number(core.tonnage) || 0,
+        goods: core.cargoName,
+        category: category,
+      }, {
+        ports: datasets[0], rails: datasets[1], stations: datasets[2],
+        warehouses: datasets[3], fleets: datasets[4],
+        truckPrices: datasets[5], railPrices: datasets[6],
+        // 转运节点复用 flow-data 唯一定义（避免常量重复）
+        transferStations: (data && data.TRANSFER_OPTIONS) || [],
+      });
+      // 默认勾选：首个「精确计价」组合（成本最优），无精确计价则留空由人工判断
+      const firstComputed = out.combos.find(c => c.effSource === 'computed');
+      state.channelsRes = {
+        combos: out.combos,
+        meta: out.meta,
+        selectedIds: firstComputed ? [firstComputed.id] : [],
+      };
+    } catch (e) {
+      if (token !== state.channelToken) return;
+      console.warn('通道组合生成失败：', e);
+      state.channelsRes = null;
+    }
+    renderChannels();
+  }
+
+  const SRC_TAG = {
+    computed: { cls: 'src-computed', text: '精确计价' },
+    port_channel: { cls: 'src-port', text: '港口通道综合报价' },
+    none: { cls: 'src-missing', text: '费率缺失' },
+  };
+
+  function channelCardHtml(c) {
+    const tag = SRC_TAG[c.effSource] || SRC_TAG.none;
+    const selected = state.channelsRes.selectedIds.indexOf(c.id) >= 0;
+    const costText = c.totalCost != null
+      ? '<span class="channel-cost-unit">元/吨</span> · 合计 '
+        + esc(Number(c.totalAmount).toLocaleString('zh-CN', { maximumFractionDigits: 2 }))
+        + ' 元'
+      : '<span class="channel-cost-unit">待补全</span>';
+    const legs = (c.legs || []).map(l =>
+      '<div class="channel-leg">' +
+      '<span class="channel-leg-name">' + esc(l.name) + '</span>' +
+      '<span class="channel-leg-note">' + esc(l.note) + '</span>' +
+      (l.price != null
+        ? '<span class="channel-leg-price">' + esc(l.price) + ' 元/吨</span>'
+        : '<span class="channel-leg-price miss">待补</span>') +
+      '</div>').join('');
+    const tags = [];
+    tags.push('<span class="channel-tag">' + esc(c.label) + '</span>');
+    // 运量派生（原 plans[] 的列数/车数/天数，合并入通道卡）
+    if (c.qty && c.qty.qty) {
+      let qtyText = '需 ' + esc(c.qty.qty) + ' ' + esc(c.qty.unit);
+      if (c.qty.road) qtyText += ' + 短驳 ' + esc(c.qty.road.qty) + ' ' + esc(c.qty.road.unit);
+      tags.push('<span class="channel-tag">' + qtyText + '</span>');
+    }
+    if (c.line) tags.push('<span class="channel-tag">' + esc(c.line) + '</span>');
+    if (c.carriers && c.carriers.rail) tags.push('<span class="channel-tag">铁路：' + esc(c.carriers.rail) + '</span>');
+    if (c.carriers && c.carriers.road && c.carriers.road.length) {
+      tags.push('<span class="channel-tag">汽运可选：' + esc(c.carriers.road.join('、')) + '</span>');
+    }
+    if (c.warehouse) tags.push('<span class="channel-tag">仓储：' + esc(c.warehouse.name) + '</span>');
+    if (c.basis) tags.push('<span class="channel-tag">' + esc(c.basis) + '</span>');
+    return '<div class="channel-card' + (selected ? ' selected' : '') + '" data-chan="' + esc(c.id) + '">' +
+      '<input type="checkbox" class="channel-check" data-chan-check="' + esc(c.id) + '"' + (selected ? ' checked' : '') + ' aria-label="选用该通道组合">' +
+      '<div class="channel-main">' +
+      '<div class="channel-line1">' +
+      '<span class="channel-rank' + (c.rank === 1 && c.effSource === 'computed' ? ' top' : '') + '">#' + c.rank + '</span>' +
+      '<span class="channel-mode">' + esc(c.label) + '</span>' +
+      '<span class="channel-cost">' + (c.totalCost != null ? esc(c.totalCost) : '—') + ' ' + costText + '</span>' +
       '</div>' +
-      '<div class="plan-qty">' + esc(p.qty) + '<span class="plan-unit">' + esc(p.unit) + '</span></div>' +
-      (p.road ? '<div class="plan-road"><span class="plan-road-tag">公路短驳</span>' + esc(p.road.qty) + '<span class="plan-unit">' + esc(p.road.unit) + '</span></div>' : '') +
-      '<div class="plan-path">' + esc(p.path) + '</div>' +
-      '<div class="plan-basis">' + esc(p.basis) + '</div>' +
-      '<div class="plan-detail">' + esc(p.detail) + '</div>' +
+      '<div class="channel-path">' + esc(c.path) + '</div>' +
+      '<div class="channel-tags">' + tags.join('') + '<span class="channel-tag ' + tag.cls + '">' + tag.text + '</span></div>' +
+      (c.missingLegs && c.missingLegs.length
+        ? '<div class="channel-missing">缺失费率：' + esc(c.missingLegs.join('；')) + '</div>' : '') +
+      (legs ? '<div class="channel-legs">' + legs + '</div>' : '') +
+      '</div></div>';
+  }
+
+  function renderChannels() {
+    const block = els.channelBlock;
+    if (!block) return;
+    const res = state.plansRes;
+    if (!state.channelsRes || !res || !res.triggered) {
+      block.hidden = true;
+      block.innerHTML = '';
+      return;
+    }
+    const { combos, selectedIds } = state.channelsRes;
+    const n = combos.length;
+    const head = '<div class="channel-head">' +
+      '<span class="channel-head-title">通道组合推荐（' + n + ' 条可行路径 · 按全链路总成本升序）</span>' +
+      '<span class="channel-head-note">勾选的组合将带入运力方案自动生成运力行</span>' +
       '</div>';
+    block.innerHTML = head + '<div class="channel-list">' +
+      combos.map(channelCardHtml).join('') + '</div>';
+    block.hidden = false;
+
+    // 勾选交互（事件委托）
+    block.querySelectorAll('[data-chan-check]').forEach(box => {
+      box.addEventListener('change', () => {
+        const id = box.getAttribute('data-chan-check');
+        const sel = state.channelsRes.selectedIds;
+        const i = sel.indexOf(id);
+        if (box.checked && i < 0) sel.push(id);
+        if (!box.checked && i >= 0) sel.splice(i, 1);
+        const card = block.querySelector('[data-chan="' + id + '"]');
+        if (card) card.classList.toggle('selected', box.checked);
+      });
+    });
   }
 
   /* ==================== 取值与摘要 ==================== */
@@ -628,6 +759,7 @@
     if (ev.path) bits.push('→ ' + ev.path);
     els.sumCore.textContent = bits.length ? bits.join(' · ') : '未填写';
     validateDestLive();
+    if (els.custSection && !els.custSection.hidden) refreshCustSummary(); // 吨数变化联动客户分配差额
   }
 
   /* ==================== 校验（blur 即时 + 提交全量） ==================== */
@@ -699,8 +831,18 @@
         shipper: $('v-shipper').value,
         consignee: $('v-consignee').value,
       },
-      plans: state.plansRes || { triggered: false, missing: [], plans: [] },
+      plans: mergeChannels(state.plansRes, state.channelsRes),
     };
+  }
+
+  // F4 扩展：智能方案结果合并通道组合与勾选（未触发时保持原样）
+  function mergeChannels(plansRes, channelsRes) {
+    if (!plansRes) return { triggered: false, missing: [], plans: [] };
+    if (!channelsRes) return plansRes;
+    return Object.assign({}, plansRes, {
+      channels: channelsRes.combos,
+      selectedChannelIds: channelsRes.selectedIds.slice(),
+    });
   }
 
   async function submitOrder() {
@@ -715,20 +857,42 @@
     }
     state.submitting = true;
     try {
-      // 组装 flow 订单：提交即进入「待港口」状态（F6①，TBD-10 新页替代第 1 步）
+      // 组装 flow 订单（新建/编辑共用同一组装口径）
       const order = D.buildOrder(payload, state.subjectRes);
-      order.id = data.genOrderId();
-      order.status = 'port';
       const nowIso = new Date().toISOString();
-      order.createdAt = nowIso;
+      if (editingOrder) {
+        // 编辑态：保留原单标识/状态/创建时间与未知字段，仅增量覆盖表单可见字段
+        order.id = editingOrder.id;
+        order.status = editingOrder.status || 'port';
+        order.createdAt = editingOrder.createdAt || nowIso;
+        // 客户分配（编辑态）：以本表单分配行覆盖；全空时保留原值避免丢失
+        const assigned = state.custRows
+          .filter(c => (c.name || '').trim())
+          .map(c => ({ id: c.id, name: c.name.trim(), qty: Number(c.qty) || 0 }));
+        if (assigned.length) order.customers = assigned;
+        else if (Array.isArray(editingOrder.customers) && editingOrder.customers.length) {
+          order.customers = editingOrder.customers;
+        }
+      } else {
+        // 新建态：提交即进入「待港口」状态（F6①）
+        order.id = data.genOrderId();
+        order.status = 'port';
+        order.createdAt = nowIso;
+      }
       order.updatedAt = nowIso;
       // 落库并联动：订单台账（达同步点时）+ 海运航次（船名与吨数齐备时，vessel_info 9 项随单同步）
       // 任一写库失败（HZDB 已 toast）：保留表单供重试
       if (!await data.saveOrder(order)) return;
+      if (editingOrder) {
+        // 编辑态：港口/运力已由后续环节维护，不再重复预填（避免覆盖人工数据）
+        state.savedOrder = order;
+        toast('已保存订单修改');
+        return;
+      }
       // 港口信息预填（F6③/TBD-10：港口名/码头首项带入，拥堵度默认正常）
       if (!await data.upsertPort(D.buildPortPrefill(order))) return;
-      // 运力方案预填（F6③/TBD-10：按智能方案生成 3 行通道，数值留 0 人工确认）
-      if (!await data.upsertCapacities(order.id, D.buildCapacityPrefills(order, state.plansRes, data.genCapacityId))) return;
+      // 运力方案预填（F6③）：仅按「已勾选通道组合」生成实价运力行（携 chanId 防重复导入）
+      if (!await data.upsertCapacities(order.id, D.buildCapacityFromChannels(order, data.genCapacityId))) return;
       state.savedOrder = order; // 成功浮层跳转（进入港口信息 / 订单详情）携带订单 id
       // 提交成功浮层（TBD-08：进入下一步为主操作）
       els.successOrderId.textContent = order.id;
@@ -818,8 +982,188 @@
     initDest();          // G4：目的地三级级联（含 BR-O11 客户库联动）
     initBlurValidation();
     bindEvents();
+    initCustomerSection();     // 客户分配（编辑态）：增删行 + 差额摘要
+    if (editId) loadForEdit(); // 编辑态回填（须在选项/级联初始化之后）
     refreshCoreSummary();
-    refreshPlans();      // F4：初始未触发，展示缺失项提示
+    refreshPlans();      // 智能方案闸门 + 通道组合（随输入自动刷新）
+  }
+
+  /* ==================== 编辑态回填（第①步统一实现） ==================== */
+
+  // 将已有订单回填至表单；不覆盖未知字段，提交时按原单增量更新
+  function loadForEdit() {
+    const existing = data.getOrder(editId);
+    if (!existing) {
+      toast('订单不存在或已删除，请返回订单台账', 'error');
+      return;
+    }
+    editingOrder = existing;
+    document.title = '编辑订单 - 泓泽宜通 HongZe-SCMS';
+    els.pageTitle.textContent = '编辑订单';
+    els.pageSub.textContent = '订单编号 ' + editId + ' · 修改后保存将同步后续环节';
+    if (els.btnSubmit) els.btnSubmit.textContent = '保存修改';
+
+    // 基础字段
+    els.mine.value = existing.mine || '';
+    els.category.value = existing.category || '';
+    els.cargoName.value = existing.cargoName || '';
+    els.cargoQuality.value = existing.cargoQuality || '';
+    els.tonnage.value = existing.cargoTotal != null ? existing.cargoTotal : '';
+    els.price.value = existing.cargoPrice != null ? existing.cargoPrice : '';
+    els.port.value = existing.destPort || '';
+    els.vessel.value = existing.vessel || '';
+
+    // 矿山产品联动（供品类/货物名称下拉过滤）
+    if (existing.mine) {
+      state.mineProducts = D.listMineProducts(existing.mine, state.hzMines);
+      state.mineProductsFor = existing.mine;
+    }
+    // 码头
+    state.wharfs = Array.isArray(existing.wharfs) ? existing.wharfs.slice() : [];
+    syncWharfsToPort();
+
+    // 时间（优先经日历组件写入，组件缺失则直写隐藏域）
+    if (state.pickerArrival) state.pickerArrival.setValue(existing.loadingStart || '');
+    else els.arrivalAtValue.value = existing.loadingStart || '';
+    if (state.pickerDepart) state.pickerDepart.setValue(existing.departure || '');
+    else els.departAtValue.value = existing.departure || '';
+
+    // 目的地三级级联
+    const d = existing.destination || {};
+    state.dest = { station: d.station || '', yard: d.yard || '', steel: d.steel || '', auto: false };
+    renderDest();
+
+    // 船舶静态信息（9 项）
+    const vi = existing.vesselInfo || {};
+    ['company', 'scale', 'route', 'runTime', 'seaPrice', 'cycleTime', 'shipper', 'consignee']
+      .forEach(k => { const el = $('v-' + k); if (el) el.value = vi[k] || ''; });
+    if (els.vesselType) els.vesselType.value = vi.type || '';
+
+    // 客户分配（编辑态唯一入口，替代旧录入页的客户面板）
+    els.custSection.hidden = false;
+    state.custRows = (Array.isArray(existing.customers) && existing.customers.length)
+      ? existing.customers.map(c => ({
+        id: c.id || newCustRow().id,
+        name: c.name || '',
+        qty: Number(c.qty) || 0,
+      }))
+      : [newCustRow(d.steel || d.yard || '')];
+    renderCustomerSection();
+  }
+
+  /* ==================== 客户分配（编辑态） ==================== */
+
+  // 终端钢厂候选（目的地目录钢厂去重，来源与目的地级联同源）
+  function custSteelOptions() {
+    const out = [];
+    (D.getDestCatalog() || []).forEach(s => {
+      (s.yards || []).forEach(y => {
+        (y.steels || []).forEach(n => { if (n && out.indexOf(n) < 0) out.push(n); });
+      });
+    });
+    return out;
+  }
+
+  function newCustRow(name) {
+    return {
+      id: 'cust_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: name || '',
+      qty: 0,
+    };
+  }
+
+  // 渲染客户分配行（各行动态绑定搜索下拉；输入不重渲染以免打断光标）
+  function renderCustomerSection() {
+    if (!els.custList) return;
+    if (!state.custRows.length) state.custRows.push(newCustRow(''));
+    els.custList.innerHTML = state.custRows.map((c, idx) =>
+      '<div class="cust-row">' +
+        '<div class="cust-head">' +
+          '<span class="cust-idx">' + (idx + 1) + '</span>' +
+          '<span class="cust-name">客户 ' + (idx + 1) + '</span>' +
+          '<button type="button" class="cust-del" data-del-cust="' + esc(c.id) + '" title="删除该客户">✕</button>' +
+        '</div>' +
+        '<div class="fgrid cols-3">' +
+          '<div class="field span-2">' +
+            '<label class="field-label">终端钢厂</label>' +
+            '<div class="ss">' +
+              '<input class="field-input ss-input" data-cust-name="' + esc(c.id) + '" value="' + esc(c.name) + '" placeholder="选择钢厂或手动输入" autocomplete="off" />' +
+              '<div class="ss-panel" data-ss-panel></div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="field">' +
+            '<label class="field-label">销售数量（吨）</label>' +
+            '<input class="field-input" type="number" data-cust-qty="' + esc(c.id) + '" value="' + (c.qty || '') + '" placeholder="如：35000" />' +
+          '</div>' +
+        '</div>' +
+      '</div>').join('');
+
+    const options = custSteelOptions();
+    els.custList.querySelectorAll('[data-cust-name]').forEach(input => {
+      setupSS(input, input.parentElement.querySelector('[data-ss-panel]'), {
+        getOptions: () => options,
+        onPick: v => updateCust(input.getAttribute('data-cust-name'), 'name', v),
+        emptyText: '暂无钢厂目录，可手动输入',
+      });
+    });
+    refreshCustSummary();
+  }
+
+  function findCust(cid) {
+    return state.custRows.find(c => c.id === cid);
+  }
+
+  function updateCust(cid, f, v) {
+    const row = findCust(cid);
+    if (!row) return;
+    row[f] = f === 'qty' ? (Number(v) || 0) : v;
+    refreshCustSummary();
+  }
+
+  // 摘要：已分配吨数 + 与货物总量差额（信息性，不阻断保存）
+  function refreshCustSummary() {
+    if (!els.sumCust) return;
+    const total = Number(els.tonnage.value) || 0;
+    const sale = state.custRows.reduce((s, c) => s + (Number(c.qty) || 0), 0);
+    const named = state.custRows.filter(c => (c.name || '').trim()).length;
+    els.sumCust.textContent = named
+      ? (named + ' 家 · ' + sale.toLocaleString('zh-CN') + ' 吨')
+      : '未分配';
+
+    const box = els.custDiff;
+    if (!box) return;
+    if (!(total > 0 && sale > 0)) { box.hidden = true; return; }
+    const diff = total - sale;
+    const ok = Math.abs(diff) <= total * 0.01; // 1% 容差内视为平衡
+    box.hidden = false;
+    box.className = 'cust-diff ' + (ok ? 'ok' : 'warn');
+    box.textContent = '货物总量 ' + total.toLocaleString('zh-CN') + ' 吨 · 已分配 '
+      + sale.toLocaleString('zh-CN') + ' 吨'
+      + (diff === 0 ? ' · 已平衡' : ' · 差额 ' + Math.abs(diff).toLocaleString('zh-CN') + ' 吨');
+  }
+
+  // 客户分配事件（一次性绑定，行内输入走事件委托）
+  function initCustomerSection() {
+    if (els.btnAddCust) {
+      els.btnAddCust.addEventListener('click', () => {
+        state.custRows.push(newCustRow(''));
+        renderCustomerSection();
+      });
+    }
+    if (!els.custList) return;
+    els.custList.addEventListener('click', e => {
+      const del = e.target.closest('[data-del-cust]');
+      if (!del) return;
+      const i = state.custRows.findIndex(c => c.id === del.getAttribute('data-del-cust'));
+      if (i >= 0) state.custRows.splice(i, 1);
+      renderCustomerSection();
+    });
+    els.custList.addEventListener('input', e => {
+      const nameInput = e.target.closest('[data-cust-name]');
+      if (nameInput) updateCust(nameInput.getAttribute('data-cust-name'), 'name', nameInput.value);
+      const qtyInput = e.target.closest('[data-cust-qty]');
+      if (qtyInput) updateCust(qtyInput.getAttribute('data-cust-qty'), 'qty', qtyInput.value);
+    });
   }
 
   // ===== 异步启动：待数据基座就绪后装载数据、绑定事件并渲染 =====

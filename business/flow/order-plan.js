@@ -53,6 +53,7 @@
     railRows: $('rail-rows'),
     roadSection: $('road-section'),
     roadRows: $('road-rows'),
+    costHint: $('cost-hint'),
     planSection: $('plan-section'),
     planSummary: $('plan-summary'),
     batchRows: $('batch-rows'),
@@ -315,12 +316,12 @@
 
   /* ==================== 运力信息表（屏幕态 + 打印共用） ==================== */
 
-  function railRowsHtml() {
+  function railRowsHtml(bestId) {
     const rails = caps.filter(c => c.channelType !== 'road');
     if (!rails.length) return '<tr><td colspan="8" style="text-align:center;color:var(--gray-500);padding:24px 0">尚未录入铁路运力</td></tr>';
     return rails.map(c =>
       '<tr>' +
-        '<td>' + data.esc(data.channelLabel(c)) + '</td>' +
+        '<td>' + data.esc(data.channelLabel(c)) + (c.id === bestId ? ' <span class="cap-best">成本最优</span>' : '') + '</td>' +
         '<td>' + data.esc(c.origin || '—') + '</td>' +
         '<td>' + data.esc(c.transfer || '—') + '</td>' +
         '<td>' + data.esc(c.destination || '—') + '</td>' +
@@ -332,12 +333,12 @@
     ).join('');
   }
 
-  function roadRowsHtml() {
+  function roadRowsHtml(bestId) {
     const roads = caps.filter(c => c.channelType === 'road');
     if (!roads.length) return '<tr><td colspan="7" style="text-align:center;color:var(--gray-500);padding:24px 0">尚未录入公路运力</td></tr>';
     return roads.map(c =>
       '<tr>' +
-        '<td>公路直达</td>' +
+        '<td>公路直达' + (c.id === bestId ? ' <span class="cap-best">成本最优</span>' : '') + '</td>' +
         '<td>' + data.esc(c.origin || '—') + '</td>' +
         '<td>' + data.esc(c.destination || '—') + '</td>' +
         '<td class="num">' + data.fmtNum(c.idleCapacity) + '</td>' +
@@ -349,8 +350,43 @@
   }
 
   function renderCapacityTables() {
-    els.railRows.innerHTML = railRowsHtml();
-    els.roadRows.innerHTML = roadRowsHtml();
+    // 全局唯一「成本最优」：跨铁路/公路全部运力行取最低单价行 id
+    const bestId = bestPriceCapId(caps);
+    els.railRows.innerHTML = railRowsHtml(bestId);
+    els.roadRows.innerHTML = roadRowsHtml(bestId);
+    renderCostHint();
+  }
+
+  /* ==================== 全链路成本提示（F4 扩展） ==================== */
+
+  // 运力行中的最低单价行 id（价格>0 才参与；无有效价格返回 ''）
+  function bestPriceCapId(list) {
+    let best = null;
+    list.forEach(c => {
+      if (!(c.price > 0)) return;
+      if (!best || c.price < best.price) best = c;
+    });
+    return best ? best.id : '';
+  }
+
+  // 批次制定提示：按运力单价升序推荐优先分配（替代人工逐通道比价）
+  function renderCostHint() {
+    const box = els.costHint;
+    if (!box) return;
+    const priced = caps.filter(c => c.price > 0).sort((a, b) => a.price - b.price);
+    if (!priced.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    const best = priced[0];
+    box.innerHTML = '成本最优通道：<strong>' + data.esc(data.channelLabel(best)) +
+      '</strong>（' + data.fmtNum(best.price) + ' 元/吨' +
+      (best.leadTime > 0 ? ' · 时效 ' + data.fmtNum(best.leadTime) + ' 天' : '') +
+      '），建议批次优先分配；后续通道按单价升序依次为 ' +
+      priced.slice(1, 3).map(c => data.esc(data.channelLabel(c)) + ' ' + data.fmtNum(c.price) + ' 元/吨').join('、') +
+      (priced.length > 3 ? ' 等' : '');
+    box.hidden = false;
   }
 
   /* ==================== 批次表渲染 ==================== */
@@ -522,7 +558,7 @@
     updateHeadStatus();
 
     els.btnPrev.href = 'order-capacity.html?id=' + encodeURIComponent(id);
-    els.stepBackForm.href = 'order-form.html?id=' + encodeURIComponent(id);
+    els.stepBackForm.href = 'order-new.html?id=' + encodeURIComponent(id);
     els.stepBackPort.href = 'order-port.html?id=' + encodeURIComponent(id);
     els.stepBackCapacity.href = 'order-capacity.html?id=' + encodeURIComponent(id);
     els.btnDetail.href = 'order-detail.html?id=' + encodeURIComponent(id);
