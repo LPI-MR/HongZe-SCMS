@@ -8,12 +8,35 @@
 
 const { spawnSync } = require('node:child_process');
 
+// 执行模式：优先 docker exec（原有方式）；docker 不可用时回退本机 psql（免 Docker 环境）
+let dockerMode = null;   // null=未检测
+function detectDocker() {
+  if (dockerMode !== null) return dockerMode;
+  const probe = spawnSync('docker', ['version', '--format', 'ok'], { encoding: 'utf8' });
+  dockerMode = !probe.error && probe.status === 0;
+  return dockerMode;
+}
+
 function psql(sql) {
-  const r = spawnSync('docker', [
-    'exec', '-i', 'hongze-scms-db', 'psql',
-    '-U', 'dev', '-d', 'HongZe-SCMS',
-    '-v', 'ON_ERROR_STOP=1', '-q', '-tA', '-F', '|', '-f', '-',
-  ], { input: sql, encoding: 'utf8' });
+  let r;
+  if (detectDocker()) {
+    r = spawnSync('docker', [
+      'exec', '-i', 'hongze-scms-db', 'psql',
+      '-U', 'dev', '-d', 'HongZe-SCMS',
+      '-v', 'ON_ERROR_STOP=1', '-q', '-tA', '-F', '|', '-f', '-',
+    ], { input: sql, encoding: 'utf8' });
+    if (r.error) throw r.error;
+  } else {
+    r = spawnSync('psql', [
+      '-U', 'dev', '-d', 'HongZe-SCMS',
+      '-h', process.env.SCMS_DB_HOST || '127.0.0.1', '-p', process.env.SCMS_DB_PORT || '5432',
+      '-v', 'ON_ERROR_STOP=1', '-q', '-tA', '-F', '|', '-f', '-',
+    ], {
+      input: sql, encoding: 'utf8',
+      env: Object.assign({}, process.env, { PGPASSWORD: process.env.SCMS_DB_PASSWORD || 'dev' })
+    });
+    if (r.error) throw r.error;
+  }
   if (r.status !== 0) throw new Error(r.stderr || r.stdout);
   return (r.stdout || '').trim();
 }

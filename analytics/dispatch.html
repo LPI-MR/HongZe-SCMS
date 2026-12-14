@@ -38,7 +38,6 @@
     }
     .order-picker select { min-width: 220px; }
     .order-picker input:focus, .order-picker select:focus { border-color: var(--color-primary); }
-    .picker-sep { font-size: 12px; color: var(--gray-400); padding-bottom: 9px; }
     .btn {
       height: 34px; padding: 0 14px; border: 1px solid var(--gray-300); border-radius: var(--radius-md);
       background: var(--gray-100); color: var(--gray-700); font-size: 13px; cursor: pointer;
@@ -55,17 +54,13 @@
     .detail-head { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; }
     .detail-id { font-size: 18px; font-weight: 600; color: var(--gray-800); }
     .detail-qty { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--gray-500); }
-    .detail-qty input {
-      width: 120px; height: 30px; padding: 0 8px; border: 1px solid var(--gray-300);
-      border-radius: var(--radius-sm); font-size: 13px; text-align: right; outline: none;
-    }
-    .detail-qty input:focus { border-color: var(--color-primary); }
-    .detail-actions { margin-left: auto; display: flex; gap: var(--space-sm); }
+    .detail-qty b { font-size: 14px; font-weight: 600; color: var(--gray-800); }
+    .detail-qty-tip { color: var(--gray-400); }
     .o-bar { height: 10px; border-radius: 5px; background: var(--gray-200); overflow: hidden; margin-top: var(--space-md); }
     .o-bar > span { display: block; height: 100%; background: var(--color-primary); border-radius: 5px; transition: width 0.3s; }
     .o-bar-tip { margin-top: 6px; font-size: 12px; color: var(--gray-400); }
 
-    .stat-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-md); margin-top: var(--space-md); }
+    .stat-cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-md); margin-top: var(--space-md); }
     .stat-card {
       border: 1px solid var(--gray-200); border-radius: var(--radius-lg);
       padding: var(--space-md) var(--space-lg); background: #fff;
@@ -123,55 +118,46 @@
       <section class="module-hero">
         <div>
           <div class="hero-title">调度数据分析</div>
-          <div class="hero-desc">先选择 / 登记订单，再查看该订单的出港 · 在途 · 入库 · 出厂分析</div>
+          <div class="hero-desc">输入订单号，即可查看该订单的出港 · 在途 · 入库 · 出库分析</div>
         </div>
       </section>
 
       <!-- ① 选择 / 登记订单 -->
       <section class="panel">
         <div class="panel-header">
-          <div class="panel-title">① 选择 / 登记订单</div>
-          <div class="panel-tip">「从调度导入」自动发现调度车次中尚未登记的订单号</div>
+          <div class="panel-title">① 订单号查询</div>
+          <div class="panel-tip">输入订单号回车，即分析该订单的全部运输数据</div>
         </div>
         <div class="order-picker">
           <div class="field">
-            <label for="order-select">选择已有订单</label>
-            <select id="order-select"></select>
+            <label for="order-search">订单号</label>
+            <input id="order-search" list="order-suggestions" placeholder="输入订单号，回车查询分析" />
+            <datalist id="order-suggestions"></datalist>
           </div>
-          <span class="picker-sep">—— 或登记新订单 ——</span>
-          <div class="field">
-            <label for="order-id">新订单号</label>
-            <input id="order-id" placeholder="如 SO20261102-001" />
-          </div>
-          <div class="field">
-            <label for="order-qty">总委托量（吨）</label>
-            <input id="order-qty" type="number" min="0" step="0.1" placeholder="如 50000" />
-          </div>
-          <button type="button" id="btn-add" class="btn primary">＋ 登记新订单</button>
-          <button type="button" id="btn-import" class="btn">从调度导入</button>
+          <button type="button" id="btn-search" class="btn primary">查询</button>
         </div>
       </section>
 
       <!-- ② 当前订单分析 -->
-      <div class="detail-empty" id="detail-empty" hidden>请先在上方选择或登记订单</div>
+      <div class="detail-empty" id="detail-empty" hidden>请输入订单号查询分析</div>
       <section class="panel" id="detail-panel" hidden>
         <div class="panel-header">
           <div class="panel-title">② 订单出运分析</div>
-          <div class="panel-tip">出港＝已过「发出」节点；在途＝已发出未到库；入库＝已到库（优先实际吨）；出厂＝仓储出库（按订单号）</div>
+          <div class="panel-tip">总委托量由订单管理下达（订单台账货量），自动带出；出港＝已过「发出」节点；在途＝已发出未到库；入库＝已到库（优先实际吨）；出库＝仓储出库（按订单号）</div>
         </div>
         <div class="detail-head">
           <span class="detail-id" id="detail-id"></span>
-          <span class="detail-qty">总委托量（吨）
-            <input id="detail-qty" type="number" min="0" step="0.1" placeholder="待填写" />
-          </span>
-          <div class="detail-actions">
-            <button type="button" id="detail-del" class="btn danger sm">删除订单</button>
-          </div>
+          <span class="detail-qty">总委托量：<b id="detail-qty"></b><span class="detail-qty-tip">（由订单管理下达）</span></span>
         </div>
         <div class="o-bar"><span id="detail-bar" style="width:0%"></span></div>
         <div class="o-bar-tip" id="detail-bar-tip"></div>
 
         <div class="stat-cards">
+          <div class="stat-card">
+            <div class="s-label">总运输量</div>
+            <div class="s-value" id="st-total"></div>
+            <div class="s-sub" id="st-total-sub"></div>
+          </div>
           <div class="stat-card port">
             <div class="s-label">出港总数量</div>
             <div class="s-value" id="st-port"></div>
@@ -188,7 +174,7 @@
             <div class="s-sub" id="st-inbound-sub"></div>
           </div>
           <div class="stat-card factory">
-            <div class="s-label">出厂数量</div>
+            <div class="s-label">出库数量</div>
             <div class="s-value" id="st-factory"></div>
             <div class="s-sub" id="st-factory-sub"></div>
           </div>
@@ -220,19 +206,19 @@
       <section class="panel">
         <div class="panel-header">
           <div class="panel-title">③ 全部订单一览</div>
-          <div class="panel-tip">委托量可直接修改；点击行可切换上方分析</div>
+          <div class="panel-tip">自动汇总调度车次与订单管理中的订单号；委托量由订单管理下达；点击行可切换上方分析</div>
         </div>
         <table class="sub-table all-table">
           <thead>
             <tr>
               <th>订单号</th><th class="num">总委托量（吨）</th><th class="num">出港</th><th class="num">在途</th>
-              <th class="num">入库</th><th class="num">出厂</th><th class="num">进度</th><th></th>
+              <th class="num">入库</th><th class="num">出库</th><th class="num">进度</th>
             </tr>
           </thead>
           <tbody id="all-body"></tbody>
           <tfoot id="all-foot"></tfoot>
         </table>
-        <div class="sub-empty" id="all-empty" hidden>暂无订单，请在上方登记或点击「从调度导入」</div>
+        <div class="sub-empty" id="all-empty" hidden>暂无订单数据（来自调度车次 / 订单管理 / 仓储出库）</div>
       </section>
     </main>
   </div>
@@ -243,6 +229,6 @@
   <script src="/common/hz-api.js"></script>
   <script src="/common/hz-db.js"></script>
   <!-- 模块脚本 -->
-  <script src="dispatch.js?v=20261115a"></script>
+  <script src="dispatch.js?v=20261208c"></script>
 </body>
 </html>

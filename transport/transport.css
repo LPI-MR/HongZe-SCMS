@@ -87,6 +87,13 @@
   margin-bottom: var(--space-lg);
 }
 
+/* KPI 卡片可点击：跳转车次实时进度页查看详细车次 */
+.kpi-card[data-mode] { cursor: pointer; }
+.kpi-card[data-mode]:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card);
+}
+
 .kpi-unit {
   margin-left: 4px;
   font-size: 12px;
@@ -98,6 +105,16 @@
 .kpi-card.purple { background: var(--assist-bg-purple); }
 .kpi-card.purple .kpi-icon { background: var(--gray-100); }
 .kpi-icon.purple svg { stroke: #722ED1; }
+
+/* 委托量：浅绿整卡变体 */
+.kpi-card.green { background: var(--assist-bg-green); }
+.kpi-card.green .kpi-icon { background: var(--gray-100); }
+.kpi-icon.green svg { stroke: #18A058; }
+
+/* 到达量：浅蓝整卡变体 */
+.kpi-card.cyan { background: #E8F4FB; }
+.kpi-card.cyan .kpi-icon { background: var(--gray-100); }
+.kpi-icon.cyan svg { stroke: #0E7CC2; }
 
 /* ===== 三种通道模式卡片 ===== */
 .channel-grid {
@@ -413,6 +430,11 @@
 }
 
 .order-bar-clear:hover { text-decoration: underline; }
+
+/* 次要按钮（如订单统计「清除」） */
+.order-btn.ghost { background: var(--gray-100); color: var(--gray-800); }
+.order-btn.ghost:hover { opacity: .85; }
+
 
 /* 车次行内订单号链接 */
 .order-link {
