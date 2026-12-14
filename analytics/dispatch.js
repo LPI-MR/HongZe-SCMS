@@ -1,12 +1,13 @@
-// ===== 调度数据分析（先选/输订单，再看该订单分析）=====
+// ===== 调度数据分析（输入订单号 → 分析该订单全部运输数据）=====
 // 数据来源（PostgreSQL，经 HZDB 缓存基座装载；每 8 秒直拉 API 刷新保持跨页同步）：
 //   调度车次   /api/trips（与调度看板/信息录入共享）
 //   仓储出库   /api/ioRecords（进销存台账流水，r.order 关联订单号）
-//   订单台账   /api/analyticsOrders（本页维护：订单号 + 总委托量）
+//   订单管理   /api/ledger（订单台账：order_code + cargo_qty，总委托量由此下达）
 // 口径：
 //   出港＝车次已过「发出」节点（rail/inter 下标≥4，road 下标≥1）
 //   在途＝已发出且未到库；入库＝已到库（优先取实际到货吨 actualTons）
-//   出厂＝仓储出库记录（type 'out'）按订单号合计
+//   出库＝仓储出库记录（type 'out'）按订单号合计
+// 订单号全集＝调度车次 ∪ 订单管理 ∪ 仓储出库，自动汇总，无需登记
 (function () {
   'use strict';
 
@@ -30,7 +31,7 @@
   /* ==================== 数据层 ==================== */
 
   // 页面内存缓存（boot 时从 HZDB 缓存装载，轮询时经 API 刷新）
-  const cache = { orders: [], trips: [], ios: [] };
+  const cache = { trips: [], ios: [], ledger: [] };
 
   // 节点链（与 transport/trips-store.js 保持一致；发出下标 / 终态下标由此推导）
   const NODES = {
@@ -49,33 +50,19 @@
     return Array.isArray(cache.ios) ? cache.ios : [];
   }
 
-  function loadOrders() {
-    return Array.isArray(cache.orders) ? cache.orders : [];
-  }
-
-  // 订单台账落库（PUT /api/analyticsOrders 全量替换）；失败 toast 由 HZDB 提示，
-  // 返回 false 时调用方按快照回滚内存
-  function saveOrders(list) {
-    return HZDB.put('analyticsOrders', list);
-  }
-
-  // 轮询刷新：直拉最新数据（订单台账 / 调度车次 / 仓储出入库），失败静默待下轮重试
+  // 轮询刷新：直拉最新数据（调度车次 / 仓储出入库 / 订单管理），失败静默待下轮重试
   async function refreshData() {
     try {
-      const [orders, tripsData, ios] = await Promise.all([
-        HZAPI.get('/api/analyticsOrders'),
+      const [tripsData, ios, ledger] = await Promise.all([
         HZAPI.get('/api/trips'),
         HZAPI.get('/api/ioRecords'),
+        HZAPI.get('/api/ledger'),
       ]);
-      if (Array.isArray(orders)) cache.orders = orders;
       if (tripsData && Array.isArray(tripsData.trips)) cache.trips = tripsData.trips;
       if (Array.isArray(ios)) cache.ios = ios;
+      if (Array.isArray(ledger)) cache.ledger = ledger;
       renderAll();
     } catch (e) { /* 网络/服务异常：保留现场，下一轮重试 */ }
-  }
-
-  function genId() {
-    return 'ord-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   }
 
   /* ==================== 工具 ==================== */
@@ -93,28 +80,39 @@
     return (Math.round(v * 100) / 100) + '吨';
   }
 
-  function fmtDate(ts) {
-    const d = new Date(ts);
-    const p = n => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-  }
-
   function supplierName(id) {
     const list = HZDB.get('warehouses') || [];
     const s = list.find(x => x.id === id);
     return s ? s.name : '';
   }
 
+  // 订单号全集：调度车次 ∪ 订单管理 ∪ 仓储出库（去重，订单号倒序＝新日期在前）
+  function knownOrderIds() {
+    const set = new Set();
+    loadTrips().forEach(t => { const v = (t.orderId || '').trim(); if (v) set.add(v); });
+    cache.ledger.forEach(o => { const v = (o.order_code || '').trim(); if (v) set.add(v); });
+    loadIoRecords().forEach(r => { const v = (r.order || '').trim(); if (v) set.add(v); });
+    return [...set].sort((a, b) => b.localeCompare(a));
+  }
+
+  // 总委托量：由订单管理（订单台账 ledger）下达（order_code → cargo_qty）
+  function orderQtyByCode(orderId) {
+    const key = (orderId || '').trim().toUpperCase();
+    const src = cache.ledger.find(o => (o.order_code || '').trim().toUpperCase() === key);
+    return src && src.cargo_qty != null && Number(src.cargo_qty) > 0 ? Number(src.cargo_qty) : null;
+  }
+
   /* ==================== 订单分析核心 ==================== */
 
-  // 单订单聚合：出港（汽运/沧港直达/公铁联运）、在途（汽运/火运）、入库、出厂
+  // 单订单聚合：总运输量、出港（汽运/沧港直达/公铁联运）、在途（汽运/火运）、入库、出库
   function analyzeOrder(orderId, trips, ioRecords) {
     const res = {
       tripCount: 0,
+      totalTons: 0,                              // 总运输量（全部车次计划吨合计）
       roadPort: 0, railPort: 0, interPort: 0,   // 出港：汽运 / 沧港直达(铁路) / 公铁联运
       roadTransit: 0, railTransit: 0,           // 在途：汽运 / 火运
       inbound: 0,                                // 入库（到库）
-      factory: 0, ioCount: 0,                    // 出厂（仓储出库）
+      factory: 0, ioCount: 0,                    // 出库（仓储出库）
       orderTrips: [], orderIos: [],              // 关联明细
     };
     const key = (orderId || '').trim();
@@ -122,6 +120,7 @@
     trips.forEach(t => {
       if ((t.orderId || '').trim() !== key) return;
       res.tripCount += 1;
+      res.totalTons += Number(t.tons) || 0;
       res.orderTrips.push(t);
       const mode = NODES[t.mode] ? t.mode : null;
       const tons = Number(t.tons) || 0;
@@ -151,7 +150,7 @@
       }
     });
 
-    // 出厂：仓储出库流水按订单号关联
+    // 出库：仓储出库流水按订单号关联
     ioRecords.forEach(r => {
       if (r.type !== 'out') return;
       if ((r.order || '').trim() !== key) return;
@@ -167,41 +166,22 @@
 
   /* ==================== 页面状态 ==================== */
 
-  let selectedId = null;   // 当前分析订单的记录 id（orders 列表内）
-
-  function getData() {
-    return { orders: loadOrders(), trips: loadTrips(), ioRecords: loadIoRecords() };
-  }
-
-  function currentOrder(orders) {
-    return orders.find(o => o.id === selectedId) || orders[0] || null;
-  }
+  let selectedOrderId = null;   // 当前分析的订单号（查询输入）
 
   /* ==================== 渲染 ==================== */
 
-  // ① 订单选择下拉
-  function renderPicker(orders) {
-    const sel = document.getElementById('order-select');
-    const cur = currentOrder(orders);
-    if (!cur) {
-      sel.innerHTML = '<option value="">暂无订单</option>';
-      sel.value = '';
-      return;
-    }
-    const list = orders.slice().sort((a, b) => b.createdAt - a.createdAt);
-    sel.innerHTML = list.map(o =>
-      `<option value="${esc(o.id)}">${esc(o.orderId)}${o.qty != null ? `（委托 ${esc(fmtTon(o.qty))}）` : '（委托待填）'}</option>`
-    ).join('');
-    sel.value = cur.id;
-    selectedId = cur.id;
+  // ① 查询建议（订单号全集）
+  function renderSuggestions() {
+    const dl = document.getElementById('order-suggestions');
+    if (dl) dl.innerHTML = knownOrderIds().map(id => `<option value="${esc(id)}"></option>`).join('');
   }
 
   // ② 当前订单分析卡
-  function renderDetail(order, trips, ioRecords) {
+  function renderDetail(orderId, trips, ioRecords) {
     const panel = document.getElementById('detail-panel');
     const subPanel = document.getElementById('detail-sub');
     const empty = document.getElementById('detail-empty');
-    if (!order) {
+    if (!orderId) {
       panel.hidden = true;
       subPanel.hidden = true;
       empty.hidden = false;
@@ -211,17 +191,20 @@
     panel.hidden = false;
     subPanel.hidden = false;
 
-    const r = analyzeOrder(order.orderId, trips, ioRecords);
-    const qty = Number(order.qty) || 0;
-    const pct = qty > 0 ? Math.min(100, Math.round(r.portTotal / qty * 100)) : 0;
+    const r = analyzeOrder(orderId, trips, ioRecords);
+    const qty = orderQtyByCode(orderId);
+    const pct = qty ? Math.min(100, Math.round(r.portTotal / qty * 100)) : 0;
 
-    document.getElementById('detail-id').textContent = order.orderId;
-    const qtyInput = document.getElementById('detail-qty');
-    qtyInput.value = order.qty == null ? '' : order.qty;
+    document.getElementById('detail-id').textContent = orderId;
+    // 总委托量：由订单管理下达，只读展示
+    document.getElementById('detail-qty').textContent = qty != null ? qty + ' 吨' : '待订单管理下达';
     document.getElementById('detail-bar').style.width = pct + '%';
-    document.getElementById('detail-bar-tip').textContent = qty > 0
+    document.getElementById('detail-bar-tip').textContent = qty
       ? `出港进度 ${pct}%（出港 ${fmtTon(r.portTotal)} ÷ 委托 ${fmtTon(qty)}）· 共 ${r.tripCount} 车 · 仓储出库 ${r.ioCount} 笔`
-      : `委托量待填写 · 共 ${r.tripCount} 车 · 仓储出库 ${r.ioCount} 笔`;
+      : `委托量待订单管理下达 · 共 ${r.tripCount} 车 · 仓储出库 ${r.ioCount} 笔`;
+
+    document.getElementById('st-total').textContent = fmtTon(r.totalTons);
+    document.getElementById('st-total-sub').textContent = `${r.tripCount} 车次计划吨合计`;
 
     document.getElementById('st-port').textContent = fmtTon(r.portTotal);
     document.getElementById('st-port-sub').innerHTML =
@@ -272,31 +255,31 @@
       : '<tr><td colspan="6" class="sub-empty">该订单暂无仓储出库记录（出库登记时填写订单号即可关联）</td></tr>';
   }
 
-  // ③ 全部订单一览（兼台账：委托量可编辑、可删除）
-  function renderAllTable(orders, trips, ioRecords) {
+  // ③ 全部订单一览（自动汇总，点击行切换上方分析）
+  function renderAllTable(trips, ioRecords) {
     const body = document.getElementById('all-body');
     const foot = document.getElementById('all-foot');
     const empty = document.getElementById('all-empty');
-    const list = orders.slice().sort((a, b) => b.createdAt - a.createdAt);
+    const list = knownOrderIds();
     empty.hidden = list.length > 0;
 
     const total = { qty: 0, port: 0, transit: 0, inbound: 0, factory: 0 };
-    body.innerHTML = list.map(o => {
-      const r = analyzeOrder(o.orderId, trips, ioRecords);
-      const qty = Number(o.qty) || 0;
-      total.qty += qty; total.port += r.portTotal; total.transit += r.transitTotal;
+    body.innerHTML = list.map(orderId => {
+      const r = analyzeOrder(orderId, trips, ioRecords);
+      const qty = orderQtyByCode(orderId);
+      if (qty != null) total.qty += qty;
+      total.port += r.portTotal; total.transit += r.transitTotal;
       total.inbound += r.inbound; total.factory += r.factory;
-      const pct = qty > 0 ? Math.min(100, Math.round(r.portTotal / qty * 100)) : null;
+      const pct = qty ? Math.min(100, Math.round(r.portTotal / qty * 100)) : null;
       return `
-      <tr data-id="${esc(o.id)}" class="${o.id === selectedId ? 'cur' : ''}">
-        <td><a href="javascript:void(0)" data-act="pick">${esc(o.orderId)}</a></td>
-        <td class="num"><input class="qty" data-field="qty" type="number" min="0" step="0.1" value="${o.qty == null ? '' : o.qty}" placeholder="待填写" /></td>
+      <tr data-order="${esc(orderId)}" class="${orderId === selectedOrderId ? 'cur' : ''}">
+        <td><a href="javascript:void(0)" data-act="pick">${esc(orderId)}</a></td>
+        <td class="num">${qty != null ? esc(qty) : '—'}</td>
         <td class="num">${esc(fmtTon(r.portTotal))}</td>
         <td class="num">${esc(fmtTon(r.transitTotal))}</td>
         <td class="num">${esc(fmtTon(r.inbound))}</td>
         <td class="num">${esc(fmtTon(r.factory))}</td>
         <td class="num">${pct == null ? '—' : pct + '%'}</td>
-        <td class="num"><button type="button" class="btn danger sm" data-act="del">删除</button></td>
       </tr>`;
     }).join('');
 
@@ -308,125 +291,58 @@
         <td class="num">${esc(fmtTon(total.transit))}</td>
         <td class="num">${esc(fmtTon(total.inbound))}</td>
         <td class="num">${esc(fmtTon(total.factory))}</td>
-        <td colspan="2"></td>
+        <td></td>
       </tr>` : '';
   }
 
   function renderAll() {
-    const { orders, trips, ioRecords } = getData();
-    renderPicker(orders);
-    const cur = currentOrder(orders);
-    renderDetail(cur, trips, ioRecords);
-    renderAllTable(orders, trips, ioRecords);
+    const trips = loadTrips();
+    const ioRecords = loadIoRecords();
+    renderSuggestions();
+    renderDetail(selectedOrderId, trips, ioRecords);
+    renderAllTable(trips, ioRecords);
+    // 回填查询框
+    const input = document.getElementById('order-search');
+    if (selectedOrderId && document.activeElement !== input) input.value = selectedOrderId;
   }
 
   /* ==================== 交互 ==================== */
 
-  // ① 下拉切换订单
-  document.getElementById('order-select').addEventListener('change', e => {
-    selectedId = e.target.value || null;
-    renderAll();
-  });
-
-  // ① 登记新订单
-  document.getElementById('btn-add').addEventListener('click', async () => {
-    const idInput = document.getElementById('order-id');
-    const qtyInput = document.getElementById('order-qty');
-    const orderId = idInput.value.trim();
-    if (!orderId) { idInput.focus(); return; }
-    const list = loadOrders();
-    if (list.some(o => o.orderId === orderId)) { idInput.focus(); return; }
-    const qtyRaw = qtyInput.value.trim();
-    const rec = { id: genId(), orderId, qty: qtyRaw === '' ? null : Number(qtyRaw), createdAt: Date.now() };
-    list.push(rec);
-    if (!await saveOrders(list)) { list.pop(); return; }
-    selectedId = rec.id;
-    idInput.value = ''; qtyInput.value = '';
-    renderAll();
-  });
-
-  // ① 从调度导入订单号
-  document.getElementById('btn-import').addEventListener('click', async () => {
-    const list = loadOrders();
-    const prevList = list.slice();
-    const known = new Set(list.map(o => o.orderId));
-    const found = new Set(loadTrips().map(t => (t.orderId || '').trim()).filter(Boolean));
-    let added = 0;
-    let firstNew = null;
-    found.forEach(orderId => {
-      if (known.has(orderId)) return;
-      const rec = { id: genId(), orderId, qty: null, createdAt: Date.now() };
-      list.push(rec);
-      if (!firstNew) firstNew = rec.id;
-      added += 1;
-    });
-    if (!added) { alert('调度车次中的订单号均已登记'); return; }
-    if (!await saveOrders(list)) { cache.orders = prevList; return; }
-    if (firstNew) selectedId = firstNew;
-    renderAll();
-  });
-
-  // ② 详情：委托量编辑 + 删除
-  document.getElementById('detail-qty').addEventListener('change', async e => {
-    const list = loadOrders();
-    const cur = currentOrder(list);
-    if (!cur) return;
-    const prevQty = cur.qty;
-    const raw = e.target.value.trim();
-    cur.qty = raw === '' ? null : Number(raw);
-    if (!await saveOrders(list)) { cur.qty = prevQty; return; }
-    renderAll();
-  });
-
-  document.getElementById('detail-del').addEventListener('click', async () => {
-    if (!selectedId) return;
-    const list = loadOrders();
-    const prevList = list.slice();
-    cache.orders = list.filter(o => o.id !== selectedId);
-    if (!await saveOrders(cache.orders)) { cache.orders = prevList; return; }
-    selectedId = null;
-    renderAll();
-  });
-
-  // ③ 一览：点击订单号切换分析 / 委托量编辑 / 删除
-  document.getElementById('all-body').addEventListener('click', async e => {
-    const pick = e.target.closest('[data-act="pick"]');
-    if (pick) {
-      selectedId = pick.closest('tr').dataset.id;
-      renderAll();
+  // ① 订单号查询：存在于调度车次 / 订单管理 / 仓储出库任一来源即可分析
+  function doOrderSearch() {
+    const input = document.getElementById('order-search');
+    const q = input.value.trim();
+    if (!q) { input.focus(); return; }
+    if (!knownOrderIds().some(id => id.toUpperCase() === q.toUpperCase())) {
+      alert(`未找到订单「${q}」：请核对订单号（可从调度车次 / 订单管理中确认）`);
+      input.focus();
       return;
     }
-    const del = e.target.closest('[data-act="del"]');
-    if (del) {
-      const id = del.closest('tr').dataset.id;
-      const list = loadOrders();
-      const prevList = list.slice();
-      cache.orders = list.filter(o => o.id !== id);
-      if (!await saveOrders(cache.orders)) { cache.orders = prevList; return; }
-      if (selectedId === id) selectedId = null;
-      renderAll();
+    selectedOrderId = q;
+    renderAll();
+  }
+
+  document.getElementById('btn-search').addEventListener('click', doOrderSearch);
+  document.getElementById('order-search').addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      doOrderSearch();
     }
   });
 
-  document.getElementById('all-body').addEventListener('change', async e => {
-    const input = e.target.closest('input[data-field="qty"]');
-    if (!input) return;
-    const id = input.closest('tr').dataset.id;
-    const list = loadOrders();
-    const order = list.find(o => o.id === id);
-    if (!order) return;
-    const prevQty = order.qty;
-    const raw = input.value.trim();
-    order.qty = raw === '' ? null : Number(raw);
-    if (!await saveOrders(list)) { order.qty = prevQty; return; }
+  // ③ 一览：点击行切换上方分析
+  document.getElementById('all-body').addEventListener('click', e => {
+    const pick = e.target.closest('[data-act="pick"]');
+    if (!pick) return;
+    selectedOrderId = pick.closest('tr').dataset.order;
     renderAll();
   });
 
   // ===== 初始化（数据从 PostgreSQL 装载；每 8 秒直拉 API 保持跨页同步） =====
   async function boot() {
     await HZDB.ready();
-    cache.orders = HZDB.get('analyticsOrders') || [];
     cache.trips = HZDB.get('trips') || [];
+    cache.ledger = HZDB.get('ledger') || [];
     cache.ios = HZDB.get('ioRecords') || [];
     renderAll();
     setInterval(refreshData, 8000);
