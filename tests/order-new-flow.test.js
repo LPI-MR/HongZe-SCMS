@@ -85,7 +85,9 @@ async function submitChain(over) {
     price: '800.00',
     port: '黄骅港',
     arrivalAt: '2026-11-13T08:00',
-    departAt: '2026-11-14T09:30',
+    pickupTime: '2026-11-16',
+    pickupPlan: '4000',
+    customsNode: '2万吨报关',
     wharfs: ['矿石码头', '综合码头'],
     vessel: '远盛海 008',
     destination: { station: '武安站', yard: '河北陆港保税物流中心（保税堆场）', steel: '天铁集团' },
@@ -348,10 +350,11 @@ test('接线：业务总览退役，入口链路改由订单管理/订单台账�
       assert.ok(s.indexOf("NAV_PATH = '订单管理'") >= 0, f + ' 高亮订单管理');
       assert.ok(s.indexOf('业务管理 / 业务总览') < 0, f + ' 无业务总览高亮残留');
     });
-  // 6. 录入页唯一实现：order-form 降级为重定向壳（旧页合并至 order-new）
-  assert.ok(read('business/flow/order-form.html').indexOf("location.replace('/business/flow/order-new.html'") >= 0,
-    'order-form.html 为跳转壳');
-  assert.ok(!fs.existsSync(path.join(ROOT, 'business/flow/order-form.js')), 'order-form.js 已删除');
+  // 6. 录入页编辑实现迁移至 order-new?id=（?id= 编辑态）；order-form 保留为
+  //    团队新版基座（PR#33）的完整遗留编辑页，两套编辑路径并存不冲突
+  assert.ok(read('business/flow/order-form.html').indexOf('order-form.js') >= 0,
+    'order-form.html 保留完整遗留编辑页（团队新版基座）');
+  assert.ok(fs.existsSync(path.join(ROOT, 'business/flow/order-form.js')), 'order-form.js 保留');
 });
 
 test('接线：完成方案弹窗与订单详情页提供第四环节「运输方案」入口', () => {

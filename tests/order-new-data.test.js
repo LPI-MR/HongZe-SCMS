@@ -48,7 +48,9 @@ function okPayload(over) {
     price: '800.00',
     port: '黄骅港',
     arrivalAt: '2026-11-13T08:00',
-    departAt: '2026-11-14T09:30',
+    pickupTime: '2026-11-16',
+    pickupPlan: '4000',
+    customsNode: '2万吨报关',
     wharfs: ['矿石码头', '综合码头'],
     vessel: '远盛海 008',
     destination: DEST_STEEL,
@@ -327,7 +329,9 @@ test('表单全量校验：空表单按 BR-O03 字段顺序首个错误为矿山
   assert.ok(res.errors.mine);
   assert.ok(res.errors.category, '品类必填（矿山之后、货物名称之前）');
   assert.ok(res.errors.arrivalAt, '到港日期必选（年月日必选、时间可选）');
-  assert.ok(res.errors.departAt, '发运日期必选（年月日必选、时间可选）');
+  assert.ok(res.errors.pickupTime, '钢厂提货时间必选');
+  assert.ok(res.errors.pickupPlan, '提货计划必填');
+  assert.ok(res.errors.customsNode, '报关节点必填');
   assert.ok(res.errors.destination);
 });
 
@@ -353,16 +357,15 @@ test('表单全量校验：合法表单通过', () => {
   assert.deepEqual(res.errors, {});
 });
 
-test('表单全量校验：仅选日期（时分可选留空）通过；日期缺失提示到港/发运', () => {
+test('表单全量校验：仅选日期（时分可选留空）通过；日期缺失提示到港', () => {
   // 年月日必选、几点几分为可选：仅日期口径合法
-  const dateOnly = D.validateForm(okPayload({ arrivalAt: '2026-11-13', departAt: '2026-11-14' }), SUBJECT_OK);
+  const dateOnly = D.validateForm(okPayload({ arrivalAt: '2026-11-13' }), SUBJECT_OK);
   assert.equal(dateOnly.ok, true);
   // 日期未选 → 校验失败并给出对应文案
-  const missing = D.validateForm(okPayload({ arrivalAt: '', departAt: '' }), SUBJECT_OK);
+  const missing = D.validateForm(okPayload({ arrivalAt: '' }), SUBJECT_OK);
   assert.equal(missing.ok, false);
   assert.equal(missing.firstField, 'arrivalAt');
   assert.equal(missing.errors.arrivalAt, '请选择到港日期');
-  assert.equal(missing.errors.departAt, '请选择发运日期');
 });
 
 /* ==================== 6. 智能方案（F4 / BR-O07 / CL-1~CL-4 / A7） ==================== */
@@ -428,22 +431,22 @@ test('buildOrder：自然信息映射登录主体、字段映射完整（F2/F6�
   assert.equal(order.id, '');
 });
 
-test('buildOrder：到港/发运时间转 ISO（兼容现有 flow 口径）', () => {
+test('buildOrder：到港时间转 ISO（兼容现有 flow 口径）', () => {
   const order = D.buildOrder(okPayload(), SUBJECT_OK);
   assert.equal(order.loadingStart, new Date('2026-11-13T08:00').toISOString());
-  assert.equal(order.departure, new Date('2026-11-14T09:30').toISOString());
   // 仅日期口径：date-only 按 UTC 午夜解析，fmtDate 本地展示与 sail_date 截取均正确
-  const order3 = D.buildOrder(okPayload({ arrivalAt: '2026-11-13', departAt: '2026-11-14' }), SUBJECT_OK);
+  const order3 = D.buildOrder(okPayload({ arrivalAt: '2026-11-13' }), SUBJECT_OK);
   assert.equal(order3.loadingStart, new Date('2026-11-13').toISOString());
-  assert.equal(order3.departure, new Date('2026-11-14').toISOString());
-  const order2 = D.buildOrder(okPayload({ arrivalAt: '', departAt: '  ' }), SUBJECT_OK);
+  const order2 = D.buildOrder(okPayload({ arrivalAt: '' }), SUBJECT_OK);
   assert.equal(order2.loadingStart, '');
-  assert.equal(order2.departure, '');
 });
 
 test('buildOrder：目的地写入新字段并兼容映射 customers 单行末端节点', () => {
   const order = D.buildOrder(okPayload(), SUBJECT_OK);
-  assert.deepEqual(order.destination, { station: '武安站', yard: '河北陆港保税物流中心（保税堆场）', steel: '天铁集团' });
+  assert.deepEqual(order.destination, {
+    station: '武安站', yard: '河北陆港保税物流中心（保税堆场）', steel: '天铁集团',
+    pickupTime: '2026-11-16', pickupPlan: '4000', customsNode: '2万吨报关',
+  });
   assert.equal(order.customers.length, 1);
   assert.ok(/^cust_/.test(order.customers[0].id));
   assert.equal(order.customers[0].name, '天铁集团'); // 末端节点优先钢厂
