@@ -21,6 +21,8 @@
     .cust-name  { font-weight: 500; color: #1d1d1f; cursor: pointer; transition: color 0.18s cubic-bezier(0.25, 0.1, 0.25, 1); }
     .cust-name:hover { color: #0071e3; }
   </style>
+  <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（后端 /api/* 另有会话校验） -->
+  <script src="/common/auth-guard.js"></script>
 </head>
 <body>
   <div class="layout">

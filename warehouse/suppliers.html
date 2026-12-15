@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/css/common.css" />
   <!-- 仓储模块样式：供应商卡片 / 抽屉 / 详情弹窗样式与库存管理页共用 -->
   <link rel="stylesheet" href="warehouse.css?v=20261102a" />
+  <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（后端 /api/* 另有会话校验） -->
+  <script src="/common/auth-guard.js"></script>
 </head>
 <body data-portal="warehouse">
   <div class="layout">

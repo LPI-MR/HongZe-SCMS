@@ -6,6 +6,8 @@
   <title>价格指数管理 - 泓泽宜通 HongZe-SCMS</title>
   <!-- 公共样式模板：全局变量 / 布局 / 导航 / 组件层 / 门户组件 -->
   <link rel="stylesheet" href="/css/common.css" />
+  <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（后端 /api/* 另有会话校验） -->
+  <script src="/common/auth-guard.js"></script>
 </head>
 <body data-portal="price-index">
   <div class="layout">

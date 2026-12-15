@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>登录 - 泓泽宜通 HongZe-SCMS</title>
+  <link rel="stylesheet" href="/css/auth.css" />
+</head>
+<body class="auth-bg">
+  <div class="auth-card">
+    <h1 class="auth-title">泓泽宜通</h1>
+    <div class="auth-sub">供应链管理系统 · HongZe-SCMS</div>
+
+    <!-- 双端入口：客户端（企业用户）/ 运营端（平台管理员） -->
+    <div class="role-tabs" id="roleTabs" role="tablist" aria-label="登录身份">
+      <button class="role-tab active" type="button" data-role="client" role="tab" aria-selected="true">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c0-3.5 2.8-5.9 6.2-5.9s6.2 2.4 6.2 5.9"/><path d="M16.2 5.2a3.4 3.4 0 0 1 0 6.6"/><path d="M18 14.4c2 .7 3.2 2.3 3.2 4.8"/>
+        </svg>
+        <span>客户端</span>
+      </button>
+      <button class="role-tab" type="button" data-role="ops" role="tab" aria-selected="false">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+          <path d="M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>
+        </svg>
+        <span>运营端</span>
+      </button>
+    </div>
+
+    <form id="loginForm" novalidate>
+      <div class="field">
+        <label class="field-label" id="accountLabel" for="username">企业账号</label>
+        <div class="input-wrap" id="wrapUser">
+          <svg class="lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c0-3.9 3.4-6.4 7.5-6.4s7.5 2.5 7.5 6.4"/>
+          </svg>
+          <input id="username" name="username" type="text" placeholder="请输入企业账号" autocomplete="username" spellcheck="false" />
+        </div>
+        <div class="field-hint" id="hintUser"></div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="password">密码</label>
+        <div class="input-wrap" id="wrapPass">
+          <svg class="lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <rect x="4.5" y="10" width="15" height="10" rx="2.2"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/>
+          </svg>
+          <input id="password" name="password" type="password" placeholder="请输入密码" autocomplete="current-password" />
+          <button class="eye-btn" id="eyeBtn" type="button" aria-label="显示密码" title="显示密码">
+            <svg id="eyeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/>
+            </svg>
+          </button>
+        </div>
+        <div class="field-hint" id="hintPass"></div>
+      </div>
+
+      <div class="auth-alert" id="alert"></div>
+
+      <button class="submit-btn" id="btnLogin" type="submit">登录</button>
+    </form>
+
+    <div class="auth-foot" id="footReg">
+      还没有账号？<a href="/register.html">立即注册</a>
+    </div>
+  </div>
+
+  <div class="page-foot">登录即代表同意平台数据使用协议</div>
+
+  <script src="/login.js"></script>
+</body>
+</html>
