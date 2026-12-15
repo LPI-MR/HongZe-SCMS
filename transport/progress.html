@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/css/common.css" />
   <!-- 模块公共样式：复用调度看板的车次进度面板组件样式 -->
   <link rel="stylesheet" href="transport.css?v=20261208e" />
+  <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（后端 /api/* 另有会话校验） -->
+  <script src="/common/auth-guard.js"></script>
 </head>
 <body>
   <div class="layout">

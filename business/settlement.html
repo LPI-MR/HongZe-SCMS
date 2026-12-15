@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/css/common.css" />
   <!-- 业务板块独立样式：订单台账 / 执行跟踪 / 结算管理共用 -->
   <link rel="stylesheet" href="business.css" />
+  <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（后端 /api/* 另有会话校验） -->
+  <script src="/common/auth-guard.js"></script>
 </head>
 <body class="lock-view">
   <div class="layout">

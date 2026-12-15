@@ -1,0 +1,301 @@
+/* ============================================================
+   登录 / 注册页样式（login.html · register.html 共用）
+   视觉对齐产品提供的参考图：浅灰底 + 白色悬浮卡 + 双角色分段 +
+   带图标的输入框 + 通栏主按钮；主色取 css/common.css 的 --color-primary
+   ============================================================ */
+
+:root {
+  --primary: #4080FF;
+  --primary-dark: #2B68D9;
+  --primary-light: #E8F0FF;
+  --text: #1D2129;
+  --text-sub: #86909C;
+  --border: #E5E6EB;
+  --border-strong: #C9CDD4;
+  --danger: #F53F3F;
+  --success: #00B42A;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ===== 全屏背景画（海运 + 铁路 + 公路联运）===== */
+body.auth-bg {
+  background-color: #0B1B33;
+  background-image: url('/assets/login-bg.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+/* 深色蒙层：压暗画面，保证白色卡片与底部文案的对比度 */
+body.auth-bg::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(160deg, rgba(8, 26, 52, 0.5) 0%, rgba(8, 26, 52, 0.22) 45%, rgba(8, 26, 52, 0.48) 100%);
+}
+
+body.auth-bg .auth-card,
+body.auth-bg .page-foot { position: relative; z-index: 1; }
+
+body.auth-bg .auth-card { box-shadow: 0 18px 60px rgba(4, 18, 42, 0.35); }
+
+body.auth-bg .page-foot { color: rgba(255, 255, 255, 0.78); }
+
+body {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: #F2F3F5;
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 16px;
+}
+
+/* ===== 卡片 ===== */
+.auth-card {
+  width: 520px;
+  max-width: 100%;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
+  padding: 44px 48px 36px;
+}
+
+.auth-title {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 1px;
+  color: var(--text);
+}
+
+.auth-sub {
+  margin-top: 8px;
+  font-size: 15px;
+  color: var(--text-sub);
+}
+
+/* ===== 角色切换（客户端 / 运营端） ===== */
+.role-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 28px;
+}
+
+.role-tab {
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font-size: 16px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color .18s, background .18s, color .18s, box-shadow .18s;
+}
+
+.role-tab .icon { width: 20px; height: 20px; flex-shrink: 0; }
+
+.role-tab:hover { border-color: var(--border-strong); }
+
+.role-tab.active {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(64, 128, 255, 0.08);
+}
+
+.role-tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(64, 128, 255, 0.25);
+}
+
+/* ===== 表单 ===== */
+.field { margin-top: 24px; }
+
+.field-label {
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+
+.field-label .req { color: var(--danger); margin-left: 2px; }
+
+.input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  transition: border-color .18s, box-shadow .18s;
+}
+
+.input-wrap:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(64, 128, 255, 0.12);
+}
+
+.input-wrap.err { border-color: var(--danger); }
+
+.input-wrap .lead {
+  width: 20px;
+  height: 20px;
+  margin-left: 16px;
+  color: var(--text-sub);
+  flex-shrink: 0;
+}
+
+.input-wrap input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.input-wrap input::placeholder { color: #A9AEB8; }
+
+.eye-btn {
+  width: 44px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.eye-btn svg { width: 20px; height: 20px; }
+.eye-btn:hover { color: var(--text); }
+
+.field-hint {
+  min-height: 18px;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-sub);
+}
+.field-hint.err { color: var(--danger); }
+
+/* ===== 协议勾选 ===== */
+.agree-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 22px;
+  font-size: 13px;
+  color: var(--text-sub);
+  line-height: 20px;
+}
+
+.agree-row input { width: 15px; height: 15px; margin-top: 2px; accent-color: var(--primary); cursor: pointer; }
+.agree-row a { color: var(--primary); text-decoration: none; }
+.agree-row a:hover { text-decoration: underline; }
+
+/* ===== 提交按钮 ===== */
+.submit-btn {
+  width: 100%;
+  height: 52px;
+  margin-top: 26px;
+  border: none;
+  border-radius: 8px;
+  background: var(--primary);
+  color: #fff;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: 2px;
+  cursor: pointer;
+  transition: background .18s, transform .12s;
+}
+
+.submit-btn:hover { background: var(--primary-dark); }
+.submit-btn:active { transform: scale(.995); }
+.submit-btn:disabled { opacity: .6; cursor: default; }
+
+/* ===== 提示 ===== */
+.auth-alert {
+  display: none;
+  margin-top: 20px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  background: rgba(245, 63, 63, 0.08);
+  color: var(--danger);
+}
+
+.auth-alert.show { display: block; }
+.auth-alert.ok { background: rgba(0, 180, 42, 0.08); color: #0E8A22; }
+
+/* ===== 卡片底部 ===== */
+.auth-foot {
+  margin-top: 26px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+
+.auth-foot a {
+  color: var(--primary);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.auth-foot a:hover { text-decoration: underline; }
+
+.page-foot {
+  margin-top: 26px;
+  font-size: 13px;
+  color: var(--text-sub);
+  text-align: center;
+}
+
+/* ===== 运算符：注册页运营端说明 ===== */
+.ops-block { margin-top: 28px; }
+
+.ops-block h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.ops-block ul {
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 26px;
+  color: var(--text-sub);
+}
+
+/* ===== 两列布局（注册页：联系人 / 联系方式、密码 / 确认密码） ===== */
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.grid2 .field-hint { min-height: 18px; }
+
+/* ===== 小屏适配 ===== */
+@media (max-width: 560px) {
+  .auth-card { padding: 32px 22px 28px; border-radius: 12px; }
+  .auth-title { font-size: 24px; }
+  .role-tab { height: 58px; font-size: 15px; }
+  .grid2 { grid-template-columns: 1fr; gap: 0; }
+}

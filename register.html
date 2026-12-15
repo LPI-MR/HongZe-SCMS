@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>注册 - 泓泽宜通 HongZe-SCMS</title>
+  <link rel="stylesheet" href="/css/auth.css" />
+</head>
+<body class="auth-bg">
+  <div class="auth-card">
+    <h1 class="auth-title">注册账号</h1>
+    <div class="auth-sub">供应链管理系统 · HongZe-SCMS</div>
+
+    <!-- 双端入口：客户端可自助注册；运营端账号由管理员开通 -->
+    <div class="role-tabs" id="roleTabs" role="tablist" aria-label="注册身份">
+      <button class="role-tab active" type="button" data-role="client" role="tab" aria-selected="true">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c0-3.5 2.8-5.9 6.2-5.9s6.2 2.4 6.2 5.9"/><path d="M16.2 5.2a3.4 3.4 0 0 1 0 6.6"/><path d="M18 14.4c2 .7 3.2 2.3 3.2 4.8"/>
+        </svg>
+        <span>客户端</span>
+      </button>
+      <button class="role-tab" type="button" data-role="ops" role="tab" aria-selected="false">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+          <path d="M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>
+        </svg>
+        <span>运营端</span>
+      </button>
+    </div>
+
+    <!-- 客户端注册表单 -->
+    <form id="registerForm" novalidate>
+      <div class="field">
+        <label class="field-label" for="orgName">企业名称 <span class="req">*</span></label>
+        <div class="input-wrap" id="wrapOrg">
+          <svg class="lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+            <path d="M4 21V6l8-3 8 3v15"/><path d="M9 21v-5h6v5"/><path d="M8 9h1.5M14.5 9H16M8 12.5h1.5M14.5 12.5H16"/>
+          </svg>
+          <input id="orgName" type="text" placeholder="企业全称" maxlength="64" autocomplete="organization" />
+        </div>
+        <div class="field-hint" id="hintOrg"></div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="creditCode">统一社会信用代码</label>
+        <div class="input-wrap" id="wrapCode">
+          <svg class="lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+            <rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.5 9h9M7.5 12.5h9M7.5 16h5"/>
+          </svg>
+          <input id="creditCode" type="text" placeholder="18 位统一社会信用代码（选填）" maxlength="32" style="text-transform:uppercase;" />
+        </div>
+        <div class="field-hint" id="hintCode"></div>
+      </div>
+
+      <div class="grid2">
+        <div class="field">
+          <label class="field-label" for="contact">联系人 <span class="req">*</span></label>
+          <div class="input-wrap" id="wrapContact">
+            <svg class="lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.9 7-5.9s7 2.3 7 5.9"/>
+            </svg>
+            <input id="contact" type="text" placeholder="联系人姓名" maxlength="32" autocomplete="name" />
+          </div>
+          <div class="field-hint" id="hintContact"></div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="phone">联系方式 <span class="req">*</span></label>
+          <div class="input-wrap" id="wrapPhone">
+            <svg class="lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <path d="M6.5 3.5h3l1.6 4-2 1.4a11 11 0 0 0 6 6l1.4-2 4 1.6v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2z"/>
+            </svg>
+            <input id="phone" type="text" placeholder="手机号或座机" maxlength="32" autocomplete="tel" />
+          </div>
+          <div class="field-hint" id="hintPhone"></div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="username">登录账号 <span class="req">*</span></label>
+        <div class="input-wrap" id="wrapUser">
+          <svg class="lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c0-3.9 3.4-6.4 7.5-6.4s7.5 2.5 7.5 6.4"/>
+          </svg>
+          <input id="username" type="text" placeholder="4-32 位，字母 / 数字 / _ . @ -" maxlength="32" autocomplete="username" spellcheck="false" />
+        </div>
+        <div class="field-hint" id="hintUser">该账号用于客户端登录，注册后不可修改</div>
+      </div>
+
+      <div class="grid2">
+        <div class="field">
+          <label class="field-label" for="password">登录密码 <span class="req">*</span></label>
+          <div class="input-wrap" id="wrapPass">
+            <svg class="lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <rect x="4.5" y="10" width="15" height="10" rx="2.2"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/>
+            </svg>
+            <input id="password" type="password" placeholder="至少 8 位，含字母和数字" maxlength="64" autocomplete="new-password" />
+          </div>
+          <div class="field-hint" id="hintPass"></div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="password2">确认密码 <span class="req">*</span></label>
+          <div class="input-wrap" id="wrapPass2">
+            <svg class="lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <rect x="4.5" y="10" width="15" height="10" rx="2.2"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/><path d="M12 14v2.5"/>
+            </svg>
+            <input id="password2" type="password" placeholder="再次输入密码" maxlength="64" autocomplete="new-password" />
+          </div>
+          <div class="field-hint" id="hintPass2"></div>
+        </div>
+      </div>
+
+      <div class="agree-row">
+        <input type="checkbox" id="agree" />
+        <label for="agree">我已阅读并同意 <a href="/customers/register.html">平台数据使用协议</a> 与客户入驻规则</label>
+      </div>
+
+      <div class="auth-alert" id="alert"></div>
+
+      <button class="submit-btn" id="btnRegister" type="submit">注册并登录</button>
+    </form>
+
+    <!-- 运营端：不开放注册 -->
+    <div class="ops-block" id="opsBlock" hidden>
+      <h3>运营端不开放自助注册</h3>
+      <ul>
+        <li>运营端账号由平台管理员统一开通与停用，涉及订单、合同、调度等内部数据权限</li>
+        <li>如需开通，请联系平台系统管理员，由管理员在账号库中创建并分配角色</li>
+        <li>已开通账号可直接在登录页切换到「运营端」登录</li>
+      </ul>
+    </div>
+
+    <div class="auth-foot">已有账号？<a href="/login.html">返回登录</a></div>
+  </div>
+
+  <div class="page-foot">注册即代表同意平台数据使用协议</div>
+
+  <script src="/register.js"></script>
+</body>
+</html>

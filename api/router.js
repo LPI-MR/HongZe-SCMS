@@ -15,6 +15,7 @@
 
 const db = require('./db');
 const engine = require('./engine');
+const auth = require('./auth');
 const { RESOURCES } = require('./resources');
 const handlers = require('./handlers');
 
@@ -92,6 +93,26 @@ async function handleApi(req, res, pathname, search) {
       if (method !== 'GET') return fail(res, 405, 'Method Not Allowed', 'METHOD');
       return ok(res, await db.tx(handlers.health));
     }
+
+    // --- /api/auth/*：账号鉴权（登录 / 注册 / 登出 / 当前用户） ---
+    // 必须置于会话校验之前（登录页自身就是未登录状态）；处理器内部自带校验
+    if (parts[1] === 'auth') {
+      const action = parts[2] || '';
+      if (method === 'POST') {
+        const body = await readBody(req);
+        if (action === 'login' && parts.length === 3) return await auth.login(req, res, body);
+        if (action === 'register' && parts.length === 3) return await auth.register(req, res, body);
+        if (action === 'logout' && parts.length === 3) return await auth.logout(req, res);
+      }
+      if (method === 'GET' && action === 'me' && parts.length === 3) return await auth.me(req, res);
+      return fail(res, 404, '未知鉴权接口: ' + pathname, 'NOT_FOUND');
+    }
+
+    // --- 后端鉴权兜底：/api/health 之外的数据接口一律要求有效会话 ---
+    // 前端 common/auth-guard.js 只负责页面跳转体验，真正的数据门禁在这里：
+    // 未登录直接访问 /api/bootstrap、/api/:res 一律 401，避免绕过登录页拉全量业务数据
+    req.hzUser = await auth.sessionUser(req);
+    if (!req.hzUser) return fail(res, 401, '未登录或登录已过期，请重新登录', 'UNAUTHENTICATED');
 
     // --- /api/bootstrap ---
     if (parts[1] === 'bootstrap' && parts.length === 2) {

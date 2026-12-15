@@ -100,6 +100,8 @@
       .stat-cards { grid-template-columns: repeat(2, 1fr); }
     }
   </style>
+  <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（后端 /api/* 另有会话校验） -->
+  <script src="/common/auth-guard.js"></script>
 </head>
 <body>
   <div class="layout">
