@@ -951,6 +951,11 @@
     });
     els.btnSubmit.addEventListener('click', submitOrder);
     els.btnReset.addEventListener('click', resetForm);
+    // A7 智能方案自动刷新：吨数/矿山/港口输入变化后重算（目的地/码头变化经重置或港口输入覆盖）
+    els.tonnage.addEventListener('input', scheduleRefreshPlans);
+    els.mine.addEventListener('input', scheduleRefreshPlans);
+    els.port.addEventListener('input', scheduleRefreshPlans);
+    els.planRetry.addEventListener('click', refreshPlans); // E6 重试
     els.btnGoPort.addEventListener('click', () => {
       location.href = '/business/flow/order-port.html?id=' + encodeURIComponent(state.savedOrder ? state.savedOrder.id : '');
     });
