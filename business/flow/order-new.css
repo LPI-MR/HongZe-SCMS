@@ -6,11 +6,18 @@
    成功浮层 / 只读输入态。
    ============================================================ */
 
-/* ===== 只读输入态（自然信息 / 品类自动带出）===== */
+/* ===== 只读输入态（基础信息 / 品类自动带出）===== */
 .page-order-new .field-input[readonly] {
   background: var(--gray-200);
   color: var(--gray-600);
   cursor: default;
+}
+
+/* 时间触发器（到港/发运）：readonly 仅为阻止手输，视觉保持白框可点击 */
+.page-order-new .field-input.dt-trigger[readonly] {
+  background: #fff;
+  color: var(--gray-800);
+  cursor: pointer;
 }
 
 /* ===== 登录主体提示条（降级提示 / E1 阻断）===== */

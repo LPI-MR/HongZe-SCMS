@@ -5,8 +5,8 @@
 (function () {
   'use strict';
 
-  // 本页对应的导航位置：业务管理 → 结算管理
-  const NAV_PATH = '业务管理';
+  // 本页对应的导航位置：财务管理 → 结算管理
+  const NAV_PATH = '财务管理';
   const NAV_SUB = NAV_PATH + ' / 结算管理';
 
   // 设置导航栏选中态：一级「业务管理」高亮并展开，二级「结算管理」高亮

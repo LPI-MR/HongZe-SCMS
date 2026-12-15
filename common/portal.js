@@ -98,9 +98,10 @@
     'price-index.html': ['价格指数管理 / 汽运价格指数', '价格指数管理 / 火运价格指数', '价格指数管理 / 铁矿石价格指数'],
     'orders.html': ['业务管理 / 订单台账'],
     'tracking.html': ['业务管理 / 执行跟踪'],
-    'settlement.html': ['业务管理 / 结算管理'],
+    'settlement.html': ['财务管理 / 结算管理'],
     'transport.html': ['运输调度管理'],
-    'analytics.html': ['数据分析 / 调度数据分析', '数据分析 / 财务数据分析']
+    'analytics.html': ['财务管理 / 财务数据分析'],
+    'dispatch.html': ['运输调度管理 / 调度数据分析']
   };
 
   // 导航栏选中态（与各模块 setActiveNav 模式一致；支持二级菜单展开父组）
