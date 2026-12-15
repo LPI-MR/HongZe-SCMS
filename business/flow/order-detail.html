@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/css/common.css" />
   <!-- 业务流程模块样式：页签 / 状态条 / 概览卡 / 时间轴 / 凭证列表 -->
   <link rel="stylesheet" href="flow.css" />
+  <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（后端 /api/* 另有会话校验） -->
+  <script src="/common/auth-guard.js"></script>
 </head>
 <body class="page-order-detail lock-view">
   <div class="layout">

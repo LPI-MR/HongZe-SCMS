@@ -368,6 +368,8 @@
     if (!sup) { alert('请先在「供应商列表」子模块添加仓库'); return; }
     if (!ore) { document.getElementById('io-ore').focus(); return; }
     if (!isFinite(tons) || tons <= 0) { document.getElementById('io-ton').focus(); return; }
+    // 出库必填：提货钢厂（入库时该字段隐藏，无需校验）
+    if (ioType === 'out' && !steel) { alert('请填写提货钢厂'); document.getElementById('io-steel').focus(); return; }
 
     // 保税仓库出库硬校验：只能出已报关未出库的量，未报关无法出库
     if (ioType === 'out' && sup.type === '保税物流') {

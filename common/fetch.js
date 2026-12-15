@@ -43,6 +43,7 @@
     '合同管理 / 合同模板': '/contracts/templates.html',
     '运输调度管理': '/transport/transport.html',
     '运输调度管理 / 调度看板': '/transport/transport.html',
+    '运输调度管理 / 车次实时进度': '/transport/progress.html',
     '运输调度管理 / 信息录入': '/transport/transport-entry.html',
     '运输调度管理 / 调度数据分析': '/analytics/dispatch.html'
   };
@@ -157,6 +158,36 @@
     initSidebarCollapse();
   }
 
+  // ===== 按角色裁剪导航（客户端仅保留 首页 / 订单管理 / 运输调度管理）=====
+  // 角色来源：common/auth-guard.js 校验通过后写入 window.HZAuth 并派发 hz:auth-ready
+  // 注意：这里只做菜单可见性，访问控制以 auth-guard.js 的页面白名单 + 后端会话校验为准
+  const CLIENT_NAV_ALLOW = ['首页', '订单管理', '运输调度管理'];
+
+  function navLabel(node) {
+    const el = node.matches('.nav-group')
+      ? node.querySelector('.nav-item .label')
+      : node.querySelector('.label');
+    return el ? el.textContent.trim() : '';
+  }
+
+  function applyRoleNav() {
+    const nav = document.querySelector('.nav');
+    const user = window.HZAuth && window.HZAuth.user;
+    if (!nav || !user) return;
+    // 只处理 .nav 的一级子项（.nav-item / .nav-group），组内子菜单随父项显示
+    Array.prototype.forEach.call(nav.children, node => {
+      if (!node.matches('.nav-item, .nav-group')) return;
+      const label = navLabel(node);
+      if (!label) return;
+      const hide = user.role !== 'ops' && CLIENT_NAV_ALLOW.indexOf(label) === -1;
+      node.style.display = hide ? 'none' : '';
+      if (hide) node.dataset.roleHidden = '1';
+      else delete node.dataset.roleHidden;
+    });
+  }
+
+  document.addEventListener('hz:auth-ready', applyRoleNav);
+
   function loadNavbar() {
     const container = document.getElementById('navbar');
     if (!container) return;
@@ -169,6 +200,7 @@
       .then(html => {
         container.innerHTML = html;
         bindNavbar();
+        applyRoleNav();   // 角色已就绪时立即裁剪菜单（客户端只见三项）
         const sb = document.querySelector('.sidebar');
         if (sb) applySidebarChrome(sb);
         document.dispatchEvent(new CustomEvent('navbar:loaded'));

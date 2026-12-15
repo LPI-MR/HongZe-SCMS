@@ -7,7 +7,9 @@
   <!-- 公共样式模板：全局变量 / 布局 / 导航 / 卡片，保证各模块风格统一 -->
   <link rel="stylesheet" href="/css/common.css" />
   <!-- 模块独立样式：仅本模块生效 -->
-  <link rel="stylesheet" href="transport.css?v=20261102a" />
+  <link rel="stylesheet" href="transport.css?v=20261208e" />
+  <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（后端 /api/* 另有会话校验） -->
+  <script src="/common/auth-guard.js"></script>
 </head>
 <body>
   <div class="layout">
@@ -36,6 +38,19 @@
             <span class="live-sep">·</span>
             <span>最后同步 <span id="last-update">--:--:--</span></span>
           </div>
+        </div>
+      </section>
+
+      <!-- 订单车次统计：按订单号联动 KPI 与通道卡 -->
+      <section class="panel">
+        <div class="panel-header">
+          <div class="panel-title">订单车次统计</div>
+        </div>
+        <div class="order-search">
+          <input id="os-input" class="order-input" list="os-suggestions" placeholder="输入订单号回车，总览与通道卡将仅显示该订单车次" />
+          <datalist id="os-suggestions"></datalist>
+          <button id="os-btn" type="button" class="order-btn">查询</button>
+          <button id="os-clear" type="button" class="order-btn ghost">清除</button>
         </div>
       </section>
 
@@ -77,7 +92,7 @@
   <script src="/business/business-data.js?v=20261215a"></script>
   <!-- 共享数据层（车次数据与信息录入页共享） -->
   <script src="trips-store.js?v=20261215a"></script>
-  <!-- 模块脚本 -->
+  <!-- 模块脚本（与车次实时进度独立页共享） -->
   <script src="transport.js?v=20261215a"></script>
 </body>
 </html>

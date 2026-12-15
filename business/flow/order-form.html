@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/css/common.css" />
   <!-- 业务流程模块样式：步骤条 / 折叠面板 / 表单网格 / 校验与摘要 -->
   <link rel="stylesheet" href="flow.css" />
+  <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（后端 /api/* 另有会话校验） -->
+  <script src="/common/auth-guard.js"></script>
 </head>
   <!-- page-order-form：苹果风格润色作用域（flow.css 末段覆盖样式仅作用于本页） -->
   <body class="page-order-form lock-view">
