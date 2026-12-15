@@ -324,8 +324,8 @@
   // 绑定事件并完成首次渲染（boot 中 loadData 之后调用）
   function initPage() {
     // 上一步 / 步骤条回退：返回订单录入页
-    els.btnPrev.href = 'order-form.html?id=' + encodeURIComponent(id);
-    els.stepBack.href = 'order-form.html?id=' + encodeURIComponent(id);
+    els.btnPrev.href = 'order-new.html?id=' + encodeURIComponent(id);
+    els.stepBack.href = 'order-new.html?id=' + encodeURIComponent(id);
 
     // 通用字段填充 + 输入事件（港口信息全部选填，不做必填校验）
     document.querySelectorAll('[data-field]').forEach(input => {

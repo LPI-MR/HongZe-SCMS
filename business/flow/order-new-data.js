@@ -26,14 +26,18 @@
 
 (function (root, factory) {
   'use strict';
-  var api = factory();
+  var api;
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = api;            // Node / 单元测试
+    api = factory(require('./channel-model.js')); // Node / 单元测试
+    module.exports = api;
   } else {
-    root.HZOrderNewData = api;       // 浏览器全局
+    api = factory(root.HZChannelModel);           // 浏览器全局
+    root.HZOrderNewData = api;
   }
-}(typeof self !== 'undefined' ? self : this, function () {
+}(typeof self !== 'undefined' ? self : this, function (M) {
   'use strict';
+
+  if (!M) throw new Error('order-new-data 依赖 channel-model.js（请先加载）');
 
   /* ==================== 存储键 ==================== */
 
@@ -43,10 +47,10 @@
 
   /* ==================== 业务常量 ==================== */
 
-  // 运力基准（PRD 3.2 / 7 计算逻辑）
-  var ROAD_TONS_PER_DAY = 2500;    // 汽运每日 2500 吨
-  var RAIL_TONS_PER_TRAIN = 3500;  // 铁路每列车约 3500 吨
-  var ROAD_TONS_PER_TRUCK = 33;    // 公路短驳每车约 33 吨（公铁联运末段短驳估算用）
+  // 运力基准（引用通道模型底座，避免常量漂移）
+  var ROAD_TONS_PER_DAY = M.CAPABILITY.roadTonsPerDay;
+  var RAIL_TONS_PER_TRAIN = M.CAPABILITY.railTonsPerTrain;
+  var ROAD_TONS_PER_TRUCK = M.CAPABILITY.roadTonsPerTruck;
 
   // 铁路线路（CL-3：目的地归属曹庄镇站方向 → 曹庄镇线，其余 → 沧港线）
   var LINE_CAOZHUANG = '曹庄镇线';
@@ -583,9 +587,11 @@
   /* ==================== 智能方案（F4 / BR-O07 / CL-1~CL-4 / E6） ==================== */
 
   /**
-   * 计算智能方案（纯函数，异常安全：非法入参返回未触发而非抛错，供页面 E6 兜底）。
+   * 智能方案触发闸门（纯函数，异常安全：非法入参返回未触发而非抛错，供页面 E6 兜底）。
    * 触发条件（BR-O07）：港口已选 + 目的地选至堆场（仅站点不满足）+ 吨数有效。
    * 未触发时返回 missing（缺失项提示），页面据此置灰并提示。
+   * 注意：可行通道组合及其成本由 channel-optimizer 统一产出（单一数据源），
+   * 本函数只负责「是否具备生成条件」与线路判定，不再产出 plans[] 双轨数据。
    */
   function computeSmartPlans(input, storage) {
     var inp = input || {};
@@ -599,60 +605,15 @@
     if (!(isFinite(tonnage) && tonnage > 0)) missing.push('吨数');
 
     if (missing.length) {
-      return { triggered: false, missing: missing, plans: [], line: '' };
+      return { triggered: false, missing: missing, line: '', computed_at: '' };
     }
 
-    // CL-1：汽运直达天数 = ⌈吨数 ÷ 2500⌉
-    var roadDays = up(tonnage / ROAD_TONS_PER_DAY);
-    // CL-2/CL-4：铁路列数 = ⌈吨数 ÷ 3500⌉
-    var trains = up(tonnage / RAIL_TONS_PER_TRAIN);
-    // CL-2 公路短驳车次 = ⌈吨数 ÷ 33⌉（铁路站 → 堆场末段）
-    var trucks = up(tonnage / ROAD_TONS_PER_TRUCK);
     // CL-3：线路选择 —— 目的地归属曹庄镇站方向 → 曹庄镇线，其余 → 沧港线
     var line = ev.station === CAOZHUANG_STATION ? LINE_CAOZHUANG : LINE_CANGGANG;
-
-    var endNode = ev.steel || ev.yard;
-    var yardPath = ev.yard + (ev.steel ? '（' + ev.steel + '）' : '');
-    var qtyText = fmtNum(tonnage);
-
-    var plans = [
-      {
-        type: 'road_direct',
-        label: '汽运直达',
-        path: port + ' → ' + endNode,
-        basis: '汽运基准 ' + fmtNum(ROAD_TONS_PER_DAY) + ' 吨/日',
-        qty: roadDays,
-        unit: '天',
-        detail: '需 ' + roadDays + ' 天完成 ' + qtyText + ' 吨汽运直达发运'
-      },
-      {
-        type: 'rail_transit',
-        label: '公铁联运',
-        path: port + ' → 铁路集运（' + line + '）→ ' + ev.station + ' → 短驳 → ' + yardPath,
-        basis: '铁路基准约 ' + fmtNum(RAIL_TONS_PER_TRAIN) + ' 吨/列 · 公路短驳约 ' + fmtNum(ROAD_TONS_PER_TRUCK) + ' 吨/车',
-        qty: trains,
-        unit: '列',
-        road: { qty: trucks, unit: '车' },
-        line: line,
-        detail: '需 ' + trains + ' 列经 ' + line + ' 至 ' + ev.station + '，再以 ' + trucks + ' 车公路短驳至目的地'
-      },
-      {
-        type: 'rail_direct',
-        label: '铁路直达',
-        path: port + ' → 铁路直达（' + line + '）→ ' + yardPath,
-        basis: '铁路基准约 ' + fmtNum(RAIL_TONS_PER_TRAIN) + ' 吨/列',
-        qty: trains,
-        unit: '列',
-        line: line,
-        tag: RAIL_DIRECT_TAG,
-        detail: '需 ' + trains + ' 列经 ' + line + ' 铁路直达（' + RAIL_DIRECT_TAG + '）'
-      }
-    ];
 
     return {
       triggered: true,
       missing: [],
-      plans: plans,
       line: line,
       computed_at: fmtTime(new Date())
     };
@@ -735,7 +696,11 @@
       },
       smartPlan: {
         triggered: !!plansRes.triggered,
-        plans: Array.isArray(plansRes.plans) ? plansRes.plans : [],
+        // 通道组合优化器输出（单一数据源）：全部可行组合按全链路总成本升序
+        channels: Array.isArray(plansRes.channels) ? plansRes.channels : [],
+        selectedChannelIds: Array.isArray(plansRes.selectedChannelIds)
+          ? plansRes.selectedChannelIds : [],
+        line: plansRes.line || '',
         computed_at: plansRes.computed_at || ''
       },
       createdAt: fmtTime(new Date()),
@@ -759,39 +724,61 @@
   }
 
   /**
-   * 运力环节预填（F6③/TBD-10 假设）：按智能方案生成 3 行通道，
-   * 数值字段（idleCapacity/plannedQty/price/leadTime）留 0 由人工确认，人工仍可调整。
+   * 通道组合 → 运力行（唯一映射，供建单预填与运力页导入共用）。
+   * 口径全部来自通道模型底座：运力基准 / 时效 / 通道类型。
+   * @param combo 优化器组合
+   * @param order 订单（取港口/目的地/货量）
+   * @param id    运力行 id（缺省自动生成）
    */
-  function buildCapacityPrefills(order, plansRes, idGen) {
-    var gen = idGen || function () { return genId('cap'); };
-    var plans = (plansRes && plansRes.plans) || [];
-    var dest = order.destination || {};
-    var rows = [];
-    for (var i = 0; i < plans.length; i++) {
-      var plan = plans[i];
-      var row = {
-        id: gen(),
-        orderId: order.id,
-        channelType: plan.type === 'road_direct' ? 'road'
-          : (plan.type === 'rail_transit' ? 'rail_transit' : 'rail_direct'),
-        origin: order.destPort || '',
-        destination: dest.yard || dest.steel || '',
-        idleCapacity: 0,
-        plannedQty: 0,
-        price: 0,
-        leadTime: 0,
-        carrier: ''
-      };
-      if (row.channelType === 'rail_transit') {
-        row.transfer = dest.station || '';
-        row.roadCarrier = '';
+  function buildCapacityRowFromCombo(combo, order, id) {
+    if (!combo) return null;
+    var o = order || {};
+    var dest = o.destination || {};
+    var type = combo.channelType || M.channelTypeOf(combo.mode);
+    var plannedQty = Number(o.cargoTotal) || 0;
+    var idle = M.defaultCapacityOf(combo.mode);
+    var roadCarrier = (combo.carriers && combo.carriers.road && combo.carriers.road[0]) || '';
+    return {
+      id: id || genId('cap'),
+      orderId: o.id || '',
+      chanId: combo.id,
+      channelType: type,
+      origin: o.destPort || '',
+      transfer: combo.transferStation || '',
+      destination: dest.steel || dest.yard || '',
+      idleCapacity: idle,
+      plannedQty: plannedQty,
+      price: combo.totalCost != null ? combo.totalCost : 0,
+      leadTime: (combo.qty && combo.qty.qty) || M.leadTime(plannedQty, idle),
+      carrier: type === 'road'
+        ? roadCarrier
+        : ((combo.carriers && combo.carriers.rail) || ''),
+      roadCarrier: type === 'rail_transit' ? roadCarrier : ''
+    };
+  }
+
+  /**
+   * 运力环节预填（F6③/TBD-10）：按智能方案中「已勾选的通道组合」生成运力行，
+   * 每行携带 chanId 供运力页认领（避免运力页重复导入同一组合造成空行/重复行）。
+   * 未勾选时回退到成本最优的精确计价组合；无可用组合则返回空数组。
+   */
+  function buildCapacityFromChannels(order, idGen) {
+    var sp = (order && order.smartPlan) || {};
+    var channels = Array.isArray(sp.channels) ? sp.channels : [];
+    var selected = Array.isArray(sp.selectedChannelIds) ? sp.selectedChannelIds : [];
+    var picked = channels.filter(function (c) { return selected.indexOf(c.id) >= 0; });
+    if (!picked.length) {
+      var best = null;
+      for (var i = 0; i < channels.length; i++) {
+        if (channels[i].effSource === 'computed' && channels[i].totalCost != null) {
+          if (!best || channels[i].totalCost < best.totalCost) best = channels[i];
+        }
       }
-      if (row.channelType === 'road') {
-        row.roadCarrier = '';
-      }
-      rows.push(row);
+      if (best) picked = [best];
     }
-    return rows;
+    return picked.map(function (c) {
+      return buildCapacityRowFromCombo(c, order, idGen ? idGen() : undefined);
+    }).filter(Boolean);
   }
 
   /**
@@ -870,7 +857,8 @@
     // 组装与衔接
     buildOrder: buildOrder,
     buildPortPrefill: buildPortPrefill,
-    buildCapacityPrefills: buildCapacityPrefills,
+    buildCapacityFromChannels: buildCapacityFromChannels,
+    buildCapacityRowFromCombo: buildCapacityRowFromCombo,
     buildVesselInfoPatch: buildVesselInfoPatch,
     endNodeName: endNodeName,
     isLedgerSynced: isLedgerSynced,
