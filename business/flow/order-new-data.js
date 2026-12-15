@@ -568,7 +568,10 @@
     check('port', trimStr(p.port) ? '' : '请选择港口');
     // 年月日必选、几点几分为可选：日期未选即校验失败（时间可留空，不做格式强校验）
     check('arrivalAt', trimStr(p.arrivalAt) ? '' : '请选择到港日期');
-    check('departAt', trimStr(p.departAt) ? '' : '请选择发运日期');
+    // 钢厂提货三要素（2026-12-15 调整为必填）
+    check('pickupTime', trimStr(p.pickupTime) ? '' : '请选择钢厂提货时间');
+    check('pickupPlan', trimStr(p.pickupPlan) ? '' : '请填写提货计划（吨/天）');
+    check('customsNode', trimStr(p.customsNode) ? '' : '请填写报关节点');
     check('destination', validateDestination(p.destination, storage));
     var firstField = '';
     for (var i = 0; i < order.length; i++) {
@@ -704,13 +707,15 @@
       cargoPrice: price,
       destPort: trimStr(p.port),
       loadingStart: toIso(p.arrivalAt),
-      departure: toIso(p.departAt),
       wharfs: Array.isArray(p.wharfs) ? p.wharfs.map(trimStr).filter(Boolean) : [],
       vessel: trimStr(p.vessel),
       destination: {
         station: trimStr(dest.station),
         yard: trimStr(dest.yard),
-        steel: trimStr(dest.steel)
+        steel: trimStr(dest.steel),
+        pickupTime: trimStr(p.pickupTime),   // 钢厂提货时间（随 destination jsonb 落库）
+        pickupPlan: trimStr(p.pickupPlan),   // 提货计划
+        customsNode: trimStr(p.customsNode)  // 报关节点
       },
       customers: [{
         id: genId('cust'),

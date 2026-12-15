@@ -10,7 +10,7 @@
 (function () {
   'use strict';
 
-  const NAV_PATH = '数据分析 / 调度数据分析';
+  const NAV_PATH = '运输调度管理 / 调度数据分析';
 
   function setActiveNav() {
     const navbar = document.getElementById('navbar');

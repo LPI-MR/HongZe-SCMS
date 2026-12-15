@@ -41,8 +41,11 @@
   const $ = id => document.getElementById(id);
   const els = {
     tabs: $('entry-tabs'),
+    planForm: $('plan-form'),
+    plOrder: $('pl-order'),
     progressForm: $('progress-form'),
     newForm: $('new-form'),
+    pOrder: $('p-order'),
     pTrip: $('p-trip'),
     pPreview: $('p-preview'),
     pNode: $('p-node'),
@@ -97,22 +100,133 @@
     if (!btn) return;
     els.tabs.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
     const isProgress = btn.dataset.tab === 'progress';
+    els.planForm.hidden = btn.dataset.tab !== 'plan';
     els.progressForm.hidden = !isProgress;
-    els.newForm.hidden = isProgress;
+    els.newForm.hidden = btn.dataset.tab !== 'new';
     if (isProgress) refreshTripSelect();
+    if (btn.dataset.tab === 'plan') onPlanOrderChange();
+  });
+
+  // ===== 运输计划：按订单录入吨位计划 =====
+  // 选订单后自动按车次预填（出港＝已到「发出」节点；在途＝已发出未到库；入库＝已到库车次，
+  // 录有实际到货重量按实际值），可修改后保存；保存值持久化在字典 trip_plan（按订单号一条）
+  const PLAN_FIELDS = [
+    ['pl-total', 'total'], ['pl-road', 'road'], ['pl-rail', 'rail'],
+    ['pl-road-out', 'roadOut'], ['pl-rail-out', 'railOut'],
+    ['pl-road-transit', 'roadTransit'], ['pl-rail-transit', 'railTransit'],
+    ['pl-road-stocked', 'roadStocked'], ['pl-rail-stocked', 'railStocked'],
+  ];
+  const PLAN_SCOPE = 'trip_plan';
+  const PLAN_ALL_KEY = '__ALL__';   // 「全部车次（不限订单）」的保存键
+
+  function planTrips() {
+    const order = els.plOrder.value.trim();
+    return order ? state.trips.filter(t => (t.orderId || '').trim() === order) : state.trips;
+  }
+
+  // 按车次实时计算计划值（预填默认值，与调度看板同口径）
+  function computePlan() {
+    const trips = planTrips();
+    const sum = list => list.reduce((s, t) => s + (Number(t.tons) || 0), 0);
+    const isRail = t => t.mode === 'rail' || t.mode === 'inter';
+    const railTrips = trips.filter(isRail);
+    const roadTrips = trips.filter(t => t.mode === 'road');
+    const departed = t => store.isDeparted(t);
+    const done = t => store.isDone(t);
+    const tonsOf = t => t.actualTons != null ? Number(t.actualTons) : (Number(t.tons) || 0);
+    const transitTrips = trips.filter(t => departed(t) && !done(t));
+    const doneTrips = trips.filter(done);
+    return {
+      total: sum(trips),
+      road: sum(roadTrips),
+      rail: sum(railTrips),
+      roadOut: sum(roadTrips.filter(departed)),
+      railOut: sum(railTrips.filter(departed)),
+      roadTransit: sum(transitTrips.filter(t => t.mode === 'road')),
+      railTransit: sum(transitTrips.filter(isRail)),
+      roadStocked: sum(doneTrips.filter(t => t.mode === 'road').map(tonsOf)),
+      railStocked: sum(doneTrips.filter(isRail).map(tonsOf)),
+    };
+  }
+
+  // 已保存计划（HZDB 字典 trip_plan：[{code, label, payload}]）；未保存返回 null
+  function savedPlan(key) {
+    const entries = (window.HZDB && HZDB.dicts()[PLAN_SCOPE]) || [];
+    const hit = entries.find(e => e.code === key);
+    return (hit && hit.payload) || null;
+  }
+
+  function fillPlanInputs(p) {
+    PLAN_FIELDS.forEach(([id, k]) => { $(id).value = p[k] == null ? '' : String(p[k]); });
+  }
+
+  // 选订单（或切到本页签）→ 有保存值回填保存值，否则按车次实时预填
+  function onPlanOrderChange() {
+    const key = els.plOrder.value.trim() || PLAN_ALL_KEY;
+    fillPlanInputs(savedPlan(key) || computePlan());
+  }
+
+  els.plOrder.addEventListener('change', onPlanOrderChange);
+
+  els.planForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const key = els.plOrder.value.trim() || PLAN_ALL_KEY;
+    const payload = {};
+    for (const [id, k] of PLAN_FIELDS) {
+      const raw = $(id).value.trim();
+      if (raw === '') {
+        toast('请填写完整的运输计划数值', 'error');
+        return;
+      }
+      const n = Number(raw);
+      if (isNaN(n) || n < 0) {
+        toast('运输计划数值格式不正确', 'error');
+        return;
+      }
+      payload[k] = n;
+    }
+    // 汽运运输计划 + 火运运输计划 必须等于总吨数
+    if (Math.abs(payload.road + payload.rail - payload.total) > 0.001) {
+      toast('汽运运输计划 + 火运运输计划 必须等于总吨数', 'error');
+      return;
+    }
+    const entries = (window.HZDB && HZDB.dicts()[PLAN_SCOPE] || []).slice();
+    const entry = { code: key, label: key === PLAN_ALL_KEY ? '全部车次' : key, payload };
+    const idx = entries.findIndex(x => x.code === key);
+    if (idx >= 0) entries[idx] = entry; else entries.push(entry);
+    if (await HZDB.putDict(PLAN_SCOPE, entries)) {
+      toast(key === PLAN_ALL_KEY ? '运输计划已保存（全部车次）' : `订单 ${key} 运输计划已保存`);
+    }
   });
 
   // ===== 进度上报 =====
-  // 车次下拉：仅列出进行中的车次
+  // 车次下拉：仅列出进行中的车次（选定订单后只显示该订单名下车次）
   function refreshTripSelect() {
-    const running = state.trips.filter(t => !store.isDone(t));
+    const order = els.pOrder ? els.pOrder.value.trim() : '';
+    const all = state.trips.filter(t => !store.isDone(t));
+    const running = order ? all.filter(t => (t.orderId || '').trim() === order) : all;
     els.pTrip.innerHTML = running.length
       ? running.map(t => {
           return `<option value="${esc(t.id)}">${esc(t.id)} · ${store.modeName(t)} · ${esc(t.from)}→${esc(t.to)} · 当前：${store.getNodes(t)[t.nodeIndex]}</option>`;
         }).join('')
-      : '<option value="">暂无进行中车次，请先新增车次</option>';
+      : `<option value="">${order ? '该订单暂无进行中车次' : '暂无进行中车次，请先新增车次'}</option>`;
     onTripChange();
   }
+
+  // 订单筛选下拉：选项来自业务订单台账（与新增车次关联订单同源），运输计划/进度上报共用
+  function fillOrderSelect() {
+    const opts = store.ledgerOrderOptions();
+    const html = '<option value="">全部车次（不限订单）</option>' +
+      opts.map(o => `<option value="${esc(o.code)}">${esc(o.code)} · ${esc(o.cargo || '未填货名')}</option>`).join('');
+    [els.pOrder, els.plOrder].forEach(sel => {
+      if (!sel) return;
+      const cur = sel.value;
+      sel.innerHTML = html;
+      if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+    });
+  }
+
+  if (els.pOrder) els.pOrder.addEventListener('change', refreshTripSelect);
 
   // 选中车次后：渲染进度预览 + 生成可上报节点选项（当前节点及之后）
   function onTripChange() {
@@ -201,10 +315,22 @@
   });
 
   // ===== 新增车次 =====
-  // 预填下一个车次号（消耗 seq，立即持久化避免重复取号；落库失败回退序号）
-  async function prefillId() {
-    els.nId.value = store.nextId(state);
-    if (!await store.save(state)) state.seq--;
+  // 车次号自动编号：前缀(按运输方式 ZD/LY/QY/ZY) + 日期(YYMMDD) + 当日同前缀序号(001 递增)
+  const TRIP_ID_PREFIX = { rail: 'ZD', inter: 'LY', road: 'QY', custom: 'ZY' };
+
+  function prefillId() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const prefix = (TRIP_ID_PREFIX[els.nMode.value] || 'YS') +
+      String(d.getFullYear()).slice(2) + pad(d.getMonth() + 1) + pad(d.getDate()) + '-';
+    let seq = 1;
+    state.trips.forEach(t => {
+      const id = (t.id || '').trim();
+      if (!id.startsWith(prefix)) return;
+      const m = id.slice(prefix.length).match(/^(\d+)/);
+      if (m) seq = Math.max(seq, Number(m[1]) + 1);
+    });
+    els.nId.value = prefix + String(seq).padStart(3, '0');
   }
 
   // ===== 自定义节点链编辑器 =====
@@ -268,6 +394,7 @@
     } else {
       fillNewNodes();
     }
+    prefillId(); // 编码格式随运输方式联动（ZD/LY/QY/ZY + 日期 + 序号）
   }
 
   els.nMode.addEventListener('change', onModeChange);
@@ -353,6 +480,7 @@
     els.orderList.innerHTML = opts.map(o =>
       `<option value="${esc(o.code)}">${esc(o.cargo || '未填货名')} · 共 ${fmtQty(o.qty)} 吨 · 剩余 ${fmtQty(Math.max(o.remaining, 0))} 吨 · ${esc(o.status)}</option>`
     ).join('');
+    fillOrderSelect();
   }
 
   // 台账订单查找（按 HZ 单号）；未找到返回 null
@@ -376,10 +504,12 @@
     }
   }
 
-  // 选中台账订单后自动带出货名（公共字段直接映射：ledger.cargo_name → trip.cargo，可手工修改）
+  // 选中台账订单后自动带出货名与吨数（公共字段直接映射：ledger.cargo_name → trip.cargo，
+  // 吨数默认取订单剩余待运量 = 货量 − 已关联车次吨位合计，可手工修改）
   els.nOrder.addEventListener('change', () => {
     const hit = findLedgerOrder(els.nOrder.value.trim());
     if (hit && hit.cargo) els.nCargo.value = hit.cargo;
+    if (hit && Number(hit.remaining) > 0) els.nTons.value = String(Number(hit.remaining));
   });
 
   // ===== 最近录入记录 =====
@@ -405,6 +535,7 @@
     onModeChange();
     prefillId();
     fillOrderList();
+    onPlanOrderChange(); // 运输计划预填（全部车次口径）
     refreshTripSelect();
     renderLogs();
   }

@@ -78,7 +78,6 @@
 
   const els = {
     kpi: document.getElementById('kpi-grid'),
-    channel: document.getElementById('channel-grid'),
     list: document.getElementById('trip-list'),
     lastUpdate: document.getElementById('last-update'),
     orderInput: document.getElementById('order-input'),
@@ -114,70 +113,6 @@
           <div class="kpi-trend">${c.trend}</div>
         </div>
       </div>`).join('');
-  }
-
-  // ===== 渲染：通道模式节点分布（各节点当前车次数，直观展示"到达哪一步"）=====
-  function renderChannels() {
-    const trips = state.trips;
-    // 预设三种模式；存在自定义车次时追加自定义通道卡
-    const keys = MODE_KEYS.slice();
-    if (trips.some(t => t.mode === 'custom')) keys.push('custom');
-
-    els.channel.innerHTML = keys.map(key => {
-      const m = MODES[key];
-      const list = trips.filter(t => t.mode === key);
-
-      // 自定义通道：各车次节点链不同，按车次列出当前节点
-      if (key === 'custom') {
-        return `
-          <div class="channel-card">
-            <div class="channel-head">
-              <span class="mode-badge custom">${m.name}</span>
-              <span class="channel-count">${list.length} 车次</span>
-            </div>
-            <div class="custom-trip-list">
-              ${list.map(t => `
-                <div class="custom-trip">
-                  <span>${esc(t.id)}</span>
-                  <span class="cur">${esc(store.getNodes(t)[t.nodeIndex] || '-')}</span>
-                </div>`).join('')}
-            </div>
-          </div>`;
-      }
-
-      // 按节点下标计数（公铁联运存在两个"到达"节点，须按下标而非名称统计）
-      const counts = m.nodes.map((_, i) => list.filter(t => t.nodeIndex === i).length);
-      // 汽运节点吨数：运输中=该车已拉合计；运输完毕=到库合计（人工填报）
-      const nodeTonsHTML = i => {
-        if (key !== 'road') return '';
-        const sub = list.filter(t => t.nodeIndex === i);
-        if (!sub.length) return '';
-        if (i === 1) {
-          const loaded = sub.reduce((s, t) => s + (Number(t.loadedTons) || 0), 0);
-          return loaded ? `<span class="node-tons">已拉 ${fmtTons(loaded)}吨</span>` : '';
-        }
-        if (i === m.nodes.length - 1) {
-          const actual = sub.reduce((s, t) => s + (Number(t.actualTons) || 0), 0);
-          return actual ? `<span class="node-tons">到库 ${fmtTons(actual)}吨</span>` : '';
-        }
-        return '';
-      };
-      return `
-        <div class="channel-card">
-          <div class="channel-head">
-            <span class="mode-badge ${key}">${m.name}</span>
-            <span class="channel-count">${list.length} 车次</span>
-          </div>
-          <div class="channel-nodes">
-            ${m.nodes.map((n, i) => `
-              <div class="node-chip ${counts[i] ? 'active' : ''}">
-                <span class="node-name">${n}</span>
-                <span class="node-count">${counts[i]}</span>
-                ${nodeTonsHTML(i)}
-              </div>`).join('')}
-          </div>
-        </div>`;
-    }).join('');
   }
 
   // ===== 渲染：车次进度列表（人工维护）=====
@@ -246,15 +181,21 @@
       <button type="button" class="order-bar-clear">清除查询</button>`;
   }
 
-  // 订单号输入建议（现有车次的全部关联订单）
+  // 订单号输入建议：直读业务订单台账全部订单（含尚未发运车次的订单）
+  // 台账不可用时降级为「现有车次的关联订单」
   function renderOrderSuggestions() {
-    const ids = [...new Set(state.trips.map(t => (t.orderId || '').trim()).filter(Boolean))];
+    let ids = [];
+    try {
+      ids = (store.ledgerOrderOptions() || []).map(o => o.code).filter(Boolean);
+    } catch (e) { /* 降级 */ }
+    if (!ids.length) {
+      ids = [...new Set(state.trips.map(t => (t.orderId || '').trim()).filter(Boolean))];
+    }
     els.orderSuggestions.innerHTML = ids.map(id => `<option value="${esc(id)}"></option>`).join('');
   }
 
   function renderAll() {
     renderKpi();
-    renderChannels();
     renderOrderSuggestions();
     renderList();
     els.lastUpdate.textContent = hhmmss(Date.now());

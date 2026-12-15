@@ -24,7 +24,8 @@
     // 由三个子项各自路由到对应页面，父按钮不具备独立停留态界面
     '业务管理 / 订单台账': '/business/orders.html',
     '业务管理 / 执行跟踪': '/business/tracking.html',
-    '业务管理 / 结算管理': '/business/settlement.html',
+    '财务管理 / 结算管理': '/business/settlement.html',
+    '财务管理 / 财务数据分析': '/analytics/analytics.html',
     '矿山管理': '/mine/mine.html',
     '海运管理': '/ocean/ocean.html',
     '港口管理': '/ports/ports.html',
@@ -43,8 +44,7 @@
     '运输调度管理': '/transport/transport.html',
     '运输调度管理 / 调度看板': '/transport/transport.html',
     '运输调度管理 / 信息录入': '/transport/transport-entry.html',
-    '数据分析 / 调度数据分析': '/analytics/analytics.html',
-    '数据分析 / 财务数据分析': '/analytics/analytics.html'
+    '运输调度管理 / 调度数据分析': '/analytics/dispatch.html'
   };
 
   // 当前页面路径规范化（兼容本地服务器的无后缀 clean URL）
@@ -215,7 +215,10 @@
 
     // 点击选中态 + 路由跳转
     container.querySelectorAll('.nav-item:not(.has-children), .nav-sub-item').forEach(item => {
-      item.addEventListener('click', () => {
+      item.addEventListener('click', e => {
+        // 统一拦截 <a href> 默认导航：菜单跳转全部走 JS 路由，
+        // 避免「href 默认导航 + location.href 赋值」双重导航产生 net::ERR_ABORTED
+        e.preventDefault();
         container.querySelectorAll('.nav-item.active, .nav-sub-item.active')
           .forEach(el => el.classList.remove('active'));
         item.classList.add('active');

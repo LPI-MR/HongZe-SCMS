@@ -23,17 +23,8 @@
     <main class="main tx-main">
       <div class="tx-page">
 
-        <!-- 顶部品牌 + 页签导航（原设计顶栏） -->
+        <!-- 顶部页签导航 -->
         <header class="tx-topbar">
-          <div class="tx-brand">
-            <div class="tx-brand-icon">
-              <svg viewBox="0 0 24 24"><path d="M3 16l5-5 4 3 6-7"/><path d="M14 7h4v4"/></svg>
-            </div>
-            <div class="tx-brand-text">
-              <div class="tx-brand-sub">泓泽宜通智物流</div>
-              <div class="tx-brand-name">运价指数</div>
-            </div>
-          </div>
           <nav class="tx-tabs" id="txTabs">
             <button class="tx-tab active" data-tab="overview" type="button">
               <svg viewBox="0 0 24 24"><rect x="4" y="12" width="3.4" height="7" rx="1"/><rect x="10.3" y="8" width="3.4" height="11" rx="1"/><rect x="16.6" y="4.5" width="3.4" height="14.5" rx="1"/></svg>
@@ -62,18 +53,6 @@
               <div class="tx-sub">汽运物流运价：不含税/含税价格与指数走势</div>
             </div>
             <button class="tx-btn tx-btn-primary" id="btnGoEntry" type="button">＋ 录入新数据</button>
-          </div>
-
-          <!-- 运输方式（铁路即将上线） -->
-          <div class="tx-mode-pills">
-            <span class="tx-pill active">
-              <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="11" rx="2.5"/><path d="M7 19l2-3m8 3-2-3"/><circle cx="8" cy="12" r="1.2"/><circle cx="16" cy="12" r="1.2"/></svg>
-              汽运
-            </span>
-            <span class="tx-pill disabled">
-              <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="13" rx="2.5"/><path d="M4 9h16"/><circle cx="9" cy="13" r="1.2"/><circle cx="15" cy="13" r="1.2"/><path d="M8 19h8"/></svg>
-              铁路运价 <i class="tx-soon">即将上线</i>
-            </span>
           </div>
 
           <!-- 筛选卡片：启运地 / 目的地 / 货物种类 + 线路数 + 时间范围 -->

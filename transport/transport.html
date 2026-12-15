@@ -42,9 +42,6 @@
       <!-- 车次总览 KPI：总数 + 三种运输方式 -->
       <section class="kpi-grid" id="kpi-grid"></section>
 
-      <!-- 三种通道模式：节点分布（各节点当前车次数） -->
-      <section class="channel-grid" id="channel-grid"></section>
-
       <!-- 车次实时进度列表 -->
       <section class="panel">
         <div class="panel-header">
@@ -76,9 +73,11 @@
   <!-- API 网关 + PostgreSQL 数据基座（存储层迁移后必需，transport.js 启动即调 HZAPI/HZDB） -->
   <script src="/common/hz-api.js"></script>
   <script src="/common/hz-db.js"></script>
+  <!-- 业务订单数据层（订单查询候选直读业务台账：ledgerOrderOptions 依赖 HZBusinessData） -->
+  <script src="/business/business-data.js?v=20261215a"></script>
   <!-- 共享数据层（车次数据与信息录入页共享） -->
-  <script src="trips-store.js?v=20261115a"></script>
+  <script src="trips-store.js?v=20261215a"></script>
   <!-- 模块脚本 -->
-  <script src="transport.js?v=20261115a"></script>
+  <script src="transport.js?v=20261215a"></script>
 </body>
 </html>

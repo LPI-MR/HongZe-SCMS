@@ -36,10 +36,8 @@
   const $ = id => document.getElementById(id);
 
   const els = {
-    banner: $('subject-banner'),
     sumSubject: $('sum-subject'),
     sumCore: $('sum-core'),
-    sumPlan: $('sum-plan'),
     subjectCompany: $('subject-company'),
     subjectContact: $('subject-contact'),
     subjectPhone: $('subject-phone'),
@@ -49,14 +47,13 @@
     cargoQuality: $('f-cargoQuality'),
     tonnage: $('f-tonnage'), price: $('f-price'),
     port: $('f-port'), panelPort: $('panel-port'),
-    arrivalAt: $('f-arrivalAt'), departAt: $('f-departAt'),
-    arrivalAtValue: $('f-arrivalAt-value'), departAtValue: $('f-departAt-value'),
+    arrivalAt: $('f-arrivalAt'),
+    arrivalAtValue: $('f-arrivalAt-value'),
     wharfChips: $('wharf-chips'), wharfHint: $('wharf-hint'),
     vessel: $('f-vessel'),
+    pickupTime: $('f-pickupTime'), pickupPlan: $('f-pickupPlan'), customsNode: $('f-customsNode'),
     destStations: $('dest-stations'), destYards: $('dest-yards'), destSteels: $('dest-steels'),
     destPath: $('dest-path'), destClear: $('dest-clear'),
-    planStatus: $('plan-status'), planGrid: $('plan-grid'), planFail: $('plan-fail'),
-    planRetry: $('plan-retry'),
     vesselType: $('v-type'),
     btnSubmit: $('btn-submit'), btnReset: $('btn-reset'),
     successMask: $('success-mask'), successOrderId: $('success-order-id'),
@@ -68,7 +65,8 @@
   const FIELD_INPUT = {
     mine: els.mine, category: els.category, cargoName: els.cargoName,
     cargoQuality: els.cargoQuality, tonnage: els.tonnage, price: els.price, port: els.port,
-    arrivalAt: els.arrivalAt, departAt: els.departAt,
+    arrivalAt: els.arrivalAt,
+    pickupTime: els.pickupTime, pickupPlan: els.pickupPlan, customsNode: els.customsNode,
   };
 
   /* ==================== 页面状态 ==================== */
@@ -84,11 +82,9 @@
     wharfOptions: [],          // 码头选项 [string]
     wharfsSyncedFor: null,     // 已完成码头联动的港口名（null 防止与空串混淆导致跳过联动）
     pickerArrival: null,       // 到港时间选择器实例（HZDatePicker）
-    pickerDepart: null,        // 发运时间选择器实例（HZDatePicker）
     customers: [],             // 客户库全量（BR-O11 状态联动）
     dest: { station: '', yard: '', steel: '', auto: false }, // 目的地级联状态
     wharfs: [],                // 已选码头（保持点选顺序）
-    plansRes: null,            // 最近一次智能方案计算结果（运力预填用）
     submitting: false,         // E8 防重标志
     savedOrder: null,          // 提交成功后的订单（成功浮层跳转携带 id 用）
   };
@@ -124,15 +120,22 @@
 
   function clearHint(field) { showHint(field, '', ''); }
 
+  /* ==================== 初始化：申请时间（默认当日，可改任意日期） ==================== */
+
+  function initApplyDate() {
+    const input = $('f-applyDate');
+    if (!input) return;
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    input.value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
   /* ==================== 初始化：登录主体（F2 / E1 / TBD-01） ==================== */
 
   function initSubject() {
     state.subjectRes = D.getLoginSubject();
     if (!state.subjectRes.ok) {
       // E1：登录主体缺失，阻断提交（自然信息不可手填，保证主体归属准确）
-      els.banner.hidden = false;
-      els.banner.className = 'subject-banner danger';
-      els.banner.textContent = state.subjectRes.error || D.MSG.subjectBlocked;
       els.sumSubject.textContent = '未获取';
       els.btnSubmit.disabled = true;
       return;
@@ -142,12 +145,6 @@
     els.subjectContact.value = s.contact || '—';
     els.subjectPhone.value = s.phone;
     els.sumSubject.textContent = s.company;
-    if (state.subjectRes.degraded) {
-      // TBD-01 降级提示：登录体系未接入，以平台运营方模拟主体填充
-      els.banner.hidden = false;
-      els.banner.className = 'subject-banner info';
-      els.banner.textContent = '登录体系未接入，当前以平台运营方主体自动填充自然信息（接入后自动替换，不可手动修改）';
-    }
   }
 
   /* ==================== 初始化：基础数据（F3 / TBD-02 / E7） ==================== */
@@ -308,7 +305,6 @@
       clearHint('cargoQuality');
     }
     refreshCoreSummary();
-    refreshPlans();
   }
 
   /* ==================== 品类下拉（矿山产品明细 category 同源） ==================== */
@@ -396,7 +392,6 @@
         clearHint('port');
         syncWharfsToPort(); // 码头联动：按所选港口带出码头清单
         refreshCoreSummary();
-        refreshPlans();
       },
       emptyText: D.MSG.noBaseData,
     });
@@ -419,7 +414,6 @@
         state.dest = { station: st, yard: '', steel: '', auto: false };
         renderDest();
         refreshCoreSummary();
-        refreshPlans();
       });
       els.destStations.appendChild(opt);
     });
@@ -455,7 +449,6 @@
         renderDest();
         clearHint('destination');
         refreshCoreSummary();
-        refreshPlans();
       });
       els.destYards.appendChild(opt);
     });
@@ -490,7 +483,6 @@
           state.dest.steel = state.dest.steel === name ? '' : name; // 支持取消选择
           renderDest();
           refreshCoreSummary();
-          refreshPlans();
         });
       }
       els.destSteels.appendChild(opt);
@@ -528,7 +520,6 @@
       clearHint('destination');
       renderDest();
       refreshCoreSummary();
-      refreshPlans();
     });
     renderDest();
   }
@@ -541,67 +532,6 @@
     } else {
       clearHint('destination');
     }
-  }
-
-  /* ==================== 智能方案（F4 / A7 / E6 / E7） ==================== */
-
-  let planTimer = null;
-  // A7 自动刷新：相关输入变化后自动重算（轻微防抖，无按钮）
-  function scheduleRefreshPlans() {
-    clearTimeout(planTimer);
-    planTimer = setTimeout(refreshPlans, 150);
-  }
-
-  function refreshPlans() {
-    let res;
-    try {
-      res = D.computeSmartPlans(collectCore());
-      els.planFail.hidden = true;
-      state.planError = false;
-    } catch (e) {
-      // E6：生成失败，展示重试入口
-      state.planError = true;
-      state.plansRes = null;
-      els.planGrid.hidden = true;
-      els.planGrid.innerHTML = '';
-      els.planStatus.hidden = true;
-      els.planFail.hidden = false;
-      els.sumPlan.textContent = '生成失败';
-      return;
-    }
-    state.plansRes = res;
-    renderPlans(res);
-  }
-
-  function renderPlans(res) {
-    els.planFail.hidden = true;
-    els.planStatus.hidden = false;
-    if (!res.triggered) {
-      els.planGrid.hidden = true;
-      els.planGrid.innerHTML = '';
-      els.planStatus.className = 'plan-status';
-      els.planStatus.textContent = '补全「' + res.missing.join('、') + '」后自动生成运输方案';
-      els.sumPlan.textContent = '待触发';
-      return;
-    }
-    els.planStatus.className = 'plan-status ok';
-    els.planStatus.textContent = '已自动生成 3 套方案（' + res.line + '）· 随输入自动刷新 · ' + res.computed_at;
-    els.planGrid.hidden = false;
-    els.planGrid.innerHTML = res.plans.map(planCardHtml).join('');
-    els.sumPlan.textContent = '已生成';
-  }
-
-  function planCardHtml(p) {
-    return '<div class="plan-card">' +
-      '<div class="plan-card-head"><span class="plan-label">' + esc(p.label) + '</span>' +
-      (p.tag ? '<span class="plan-tag">' + esc(p.tag) + '</span>' : '') +
-      '</div>' +
-      '<div class="plan-qty">' + esc(p.qty) + '<span class="plan-unit">' + esc(p.unit) + '</span></div>' +
-      (p.road ? '<div class="plan-road"><span class="plan-road-tag">公路短驳</span>' + esc(p.road.qty) + '<span class="plan-unit">' + esc(p.road.unit) + '</span></div>' : '') +
-      '<div class="plan-path">' + esc(p.path) + '</div>' +
-      '<div class="plan-basis">' + esc(p.basis) + '</div>' +
-      '<div class="plan-detail">' + esc(p.detail) + '</div>' +
-      '</div>';
   }
 
   /* ==================== 取值与摘要 ==================== */
@@ -640,15 +570,12 @@
     els.price.addEventListener('blur', () => {
       showHint('price', D.validatePrice(els.price.value.trim()), 'err');
     });
-    els.tonnage.addEventListener('input', scheduleRefreshPlans);
-    els.mine.addEventListener('input', scheduleRefreshPlans);
-    els.port.addEventListener('input', scheduleRefreshPlans);
   }
 
   // 提交全量校验：按 BR-O03 字段顺序定位首个错误并滚动聚焦
   function renderFormErrors(res) {
     ['mine', 'category', 'cargoName', 'cargoQuality', 'tonnage', 'price', 'port',
-      'arrivalAt', 'departAt', 'destination'].forEach(f => {
+      'arrivalAt', 'pickupTime', 'pickupPlan', 'customsNode', 'destination'].forEach(f => {
       const msg = res.errors[f] || '';
       if (msg) showHint(f, msg, 'err');
       else if (f !== 'mine' && f !== 'port') clearHint(f);
@@ -657,7 +584,8 @@
 
   function focusFirstError(field) {
     if (field === '_subject') {
-      els.banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // E1：登录主体缺失，滚动至顶部基础信息区块
+      els.sumSubject.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     if (field === 'destination') {
@@ -684,7 +612,6 @@
       port: els.port.value.trim(),
       // 时间机器值由 HZDatePicker 写入隐藏域（口径与原生 datetime-local 一致）
       arrivalAt: els.arrivalAtValue.value,
-      departAt: els.departAtValue.value,
       wharfs: state.wharfs.slice(),
       vessel: els.vessel.value.trim(),
       destination: { station: state.dest.station, yard: state.dest.yard, steel: state.dest.steel },
@@ -699,7 +626,9 @@
         shipper: $('v-shipper').value,
         consignee: $('v-consignee').value,
       },
-      plans: state.plansRes || { triggered: false, missing: [], plans: [] },
+      pickupTime: $('f-pickupTime').value,
+      pickupPlan: els.pickupPlan.value.trim(),
+      customsNode: els.customsNode.value.trim(),
     };
   }
 
@@ -727,8 +656,8 @@
       if (!await data.saveOrder(order)) return;
       // 港口信息预填（F6③/TBD-10：港口名/码头首项带入，拥堵度默认正常）
       if (!await data.upsertPort(D.buildPortPrefill(order))) return;
-      // 运力方案预填（F6③/TBD-10：按智能方案生成 3 行通道，数值留 0 人工确认）
-      if (!await data.upsertCapacities(order.id, D.buildCapacityPrefills(order, state.plansRes, data.genCapacityId))) return;
+      // 运力方案预填（F6③/TBD-10：按智能方案生成 3 行通道，数值留 0 人工确认；方案板块已移除，提交时静默计算）
+      if (!await data.upsertCapacities(order.id, D.buildCapacityPrefills(order, D.computeSmartPlans(collectCore()), data.genCapacityId))) return;
       state.savedOrder = order; // 成功浮层跳转（进入港口信息 / 订单详情）携带订单 id
       // 提交成功浮层（TBD-08：进入下一步为主操作）
       els.successOrderId.textContent = order.id;
@@ -755,13 +684,15 @@
     els.port.value = '';
     // 时间选择器置空（展示回占位文案，隐藏域同步清空）
     if (state.pickerArrival) state.pickerArrival.clear();
-    if (state.pickerDepart) state.pickerDepart.clear();
     els.vessel.value = '';
+    els.pickupTime.value = '';
+    els.pickupPlan.value = '';
+    els.customsNode.value = '';
     state.wharfs = [];
     state.wharfsSyncedFor = null; // 强制重联动，回到「请先选择港口」空态
     syncWharfsToPort();
     ['mine', 'category', 'cargoName', 'cargoQuality', 'tonnage', 'price', 'port',
-      'arrivalAt', 'departAt', 'destination']
+      'arrivalAt', 'destination']
       .forEach(clearHint);
     state.dest = { station: '', yard: '', steel: '', auto: false };
     ['v-company', 'v-scale', 'v-route', 'v-runTime', 'v-seaPrice', 'v-cycleTime', 'v-shipper', 'v-consignee']
@@ -769,17 +700,15 @@
     els.vesselType.value = '';
     renderDest();
     refreshCoreSummary();
-    refreshPlans();
     toast('已重置');
   }
 
   /* ==================== 日期时间选择（Apple 风格日历弹层） ==================== */
 
-  // 到港/发运时间：HZDatePicker 承担展示与机器值写入（隐藏域），页面仅接线
+  // 到港时间：HZDatePicker 承担展示与机器值写入（隐藏域），页面仅接线
   function initDatePickers() {
     if (!window.HZDatePicker) return; // 组件缺失时静默降级，隐藏域仍可承载值
     state.pickerArrival = window.HZDatePicker.attach(els.arrivalAt, { hiddenInput: els.arrivalAtValue });
-    state.pickerDepart = window.HZDatePicker.attach(els.departAt, { hiddenInput: els.departAtValue });
   }
 
   /* ==================== 事件绑定与启动 ==================== */
@@ -790,7 +719,6 @@
         head.closest('.flow-collapse').classList.toggle('open');
       });
     });
-    els.planRetry.addEventListener('click', refreshPlans); // E6 重试
     els.btnSubmit.addEventListener('click', submitOrder);
     els.btnReset.addEventListener('click', resetForm);
     els.btnGoPort.addEventListener('click', () => {
@@ -805,7 +733,8 @@
   }
 
   function init() {
-    initSubject();       // F2：自然信息自动填充（含 E1 阻断 / TBD-01 降级提示）
+    initSubject();       // F2：基础信息自动填充（含 E1 阻断 / TBD-01 降级提示）
+    initApplyDate();     // 申请时间：默认当日，可改任意日期
     initMineOptions();
     initPortOptions();
     initWharfSection();  // 码头联动：按所选港口从港口管理带出码头清单
@@ -814,12 +743,11 @@
     initCategorySS();    // 品类下拉：矿山产品明细 category 同源（选矿山→选品类→过滤产品）
     initCargoSS();       // 货物名称下拉：矿山产品明细联动（按品类过滤，选中带出品位/粒度/水分）
     initPortSS();
-    initDatePickers();   // 到港/发运时间：Apple 风格日历弹层
+    initDatePickers();   // 到港时间：Apple 风格日历弹层
     initDest();          // G4：目的地三级级联（含 BR-O11 客户库联动）
     initBlurValidation();
     bindEvents();
     refreshCoreSummary();
-    refreshPlans();      // F4：初始未触发，展示缺失项提示
   }
 
   // ===== 异步启动：待数据基座就绪后装载数据、绑定事件并渲染 =====

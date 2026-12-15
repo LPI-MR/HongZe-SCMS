@@ -9,7 +9,7 @@
   <!-- 模块公共样式：复用 mode-badge / stepper 等组件样式 -->
   <link rel="stylesheet" href="transport.css?v=20261102b" />
   <!-- 录入页独立样式 -->
-  <link rel="stylesheet" href="transport-entry.css?v=20261102b" />
+  <link rel="stylesheet" href="transport-entry.css?v=20261215b" />
 </head>
 <body>
   <div class="layout">
@@ -38,12 +38,85 @@
         <!-- 左：录入表单 -->
         <section class="entry-card">
           <div class="entry-tabs" id="entry-tabs">
+            <button class="tab" data-tab="plan" type="button">运输计划</button>
             <button class="tab active" data-tab="progress" type="button">进度上报</button>
             <button class="tab" data-tab="new" type="button">新增车次</button>
           </div>
 
+          <!-- 运输计划：按订单录入吨位计划（选订单后按车次自动预填，可修改保存） -->
+          <form id="plan-form" class="entry-form" hidden>
+            <div class="field">
+              <label class="field-label" for="pl-order">选择订单</label>
+              <select id="pl-order" class="input">
+                <option value="">全部车次（不限订单）</option>
+              </select>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label class="field-label" for="pl-total">总吨数（吨）</label>
+                <input id="pl-total" type="number" min="0" step="0.1" class="input" />
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label class="field-label" for="pl-road">汽运运输计划（吨）</label>
+                <input id="pl-road" type="number" min="0" step="0.1" class="input" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="pl-rail">火运运输计划（吨）</label>
+                <input id="pl-rail" type="number" min="0" step="0.1" class="input" />
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label class="field-label" for="pl-road-out">汽车出港吨数（吨）</label>
+                <input id="pl-road-out" type="number" min="0" step="0.1" class="input" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="pl-rail-out">火车出港吨数（吨）</label>
+                <input id="pl-rail-out" type="number" min="0" step="0.1" class="input" />
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label class="field-label" for="pl-road-transit">汽运在途吨数（吨）</label>
+                <input id="pl-road-transit" type="number" min="0" step="0.1" class="input" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="pl-rail-transit">火运在途吨数（吨）</label>
+                <input id="pl-rail-transit" type="number" min="0" step="0.1" class="input" />
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label class="field-label" for="pl-road-stocked">汽运入库吨数（吨）</label>
+                <input id="pl-road-stocked" type="number" min="0" step="0.1" class="input" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="pl-rail-stocked">火运入库吨数（吨）</label>
+                <input id="pl-rail-stocked" type="number" min="0" step="0.1" class="input" />
+              </div>
+            </div>
+
+            <div class="plan-note">口径：选择订单后自动按车次预填（汽运＝汽运直达车次；火运＝铁路直达与公铁联运车次；出港＝已到「发出」节点；在途＝已发出未到库；入库＝已到库车次，录有实际到货重量按实际值），可修改后保存；汽运运输计划 + 火运运输计划 须等于总吨数；再次选择同一订单将回填已保存的计划值</div>
+
+            <button type="submit" class="btn-primary">保存</button>
+          </form>
+
           <!-- 进度上报：为已有车次录入实时进度 -->
           <form id="progress-form" class="entry-form">
+            <div class="field">
+              <label class="field-label" for="p-order">选择订单</label>
+              <select id="p-order" class="input">
+                <option value="">全部车次（不限订单）</option>
+              </select>
+            </div>
+
             <div class="field">
               <label class="field-label" for="p-trip">选择车次</label>
               <select id="p-trip" class="input" required></select>
@@ -85,8 +158,9 @@
           <form id="new-form" class="entry-form" hidden>
             <div class="field-row">
               <div class="field">
-                <label class="field-label" for="n-id">车次号</label>
-                <input id="n-id" class="input" required />
+                <label class="field-label" for="n-order">订单号</label>
+                <input id="n-order" class="input" list="order-list" placeholder="如：HZ202608150001" />
+                <datalist id="order-list"></datalist>
               </div>
               <div class="field">
                 <label class="field-label" for="n-mode">运输方式</label>
@@ -96,6 +170,10 @@
                   <option value="road">汽运直达</option>
                   <option value="custom">自定义通道</option>
                 </select>
+              </div>
+              <div class="field">
+                <label class="field-label" for="n-id">车次号</label>
+                <input id="n-id" class="input" required />
               </div>
             </div>
 
@@ -124,13 +202,8 @@
                 </datalist>
               </div>
               <div class="field">
-                <label class="field-label" for="n-tons">吨位（吨）</label>
+                <label class="field-label" for="n-tons">吨数（湿吨）</label>
                 <input id="n-tons" type="number" min="1" step="0.1" class="input" required placeholder="如：3200" />
-              </div>
-              <div class="field">
-                <label class="field-label" for="n-order">关联订单号（选填，业务台账单号）</label>
-                <input id="n-order" class="input" list="order-list" placeholder="如：HZ202608150001" />
-                <datalist id="order-list"></datalist>
               </div>
             </div>
 
@@ -172,6 +245,6 @@
   <!-- 共享数据层 -->
   <script src="trips-store.js?v=20261115a"></script>
   <!-- 录入页脚本 -->
-  <script src="transport-entry.js?v=20261115a"></script>
+  <script src="transport-entry.js?v=20261215d"></script>
 </body>
 </html>

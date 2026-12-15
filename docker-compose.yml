@@ -9,7 +9,9 @@ services:
       POSTGRES_PASSWORD: dev
       POSTGRES_DB: hongze_scms
     ports:
-      - "5432:5432"
+      # 本机 5432 被其他项目占用时，可用 SCMS_DB_HOST_PORT=5433 启动：
+      #   docker compose up -d（配合服务端 SCMS_DB_PORT=5433）
+      - "${SCMS_DB_HOST_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
 volumes:

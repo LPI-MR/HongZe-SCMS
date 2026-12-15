@@ -20,7 +20,7 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 
-const PORT = 8000;
+const PORT = Number(process.env.PORT) || 8000;
 const ROOT = __dirname;
 
 // 业务数据 JSON API（localStorage → PostgreSQL 改造，路由分发器见 api/router.js）
