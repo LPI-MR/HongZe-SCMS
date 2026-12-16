@@ -190,9 +190,27 @@
 
   /**
    * 解析当前登录主体（公司名称 + 联系方式），用于自然信息区块自动填充。
-   * 优先级：登录上下文（SUBJECT_KEY）> 平台运营方模拟主体（降级，标注 degraded）。
-   * 登录上下文存在但公司/联系方式缺失 → 返回 ok:false（E1，阻断提交，不允许手填）。
+   * 优先级：登录上下文（SUBJECT_KEY）> 注册资料（HZAuth.user，客户端）> 平台运营方模拟主体（降级，标注 degraded）。
+   * 登录上下文存在但公司/联系方式缺失 → 先回退注册资料，仍缺失才返回 ok:false（E1，阻断提交，不允许手填）。
    */
+  // 注册资料主体：客户端账号注册信息（HZAuth.user：orgName / contact / phone）
+  function regSubject() {
+    var u = (typeof window !== 'undefined' && window.HZAuth && window.HZAuth.user) || null;
+    if (!u || u.role === 'ops') return null;
+    var company = trimStr(u.orgName);
+    var phone = trimStr(u.phone);
+    if (!company || !phone) return null;
+    return {
+      ok: true,
+      source: 'register',
+      subject: {
+        company: company,
+        contact: trimStr(u.contact) || trimStr(u.displayName) || trimStr(u.username),
+        phone: phone
+      }
+    };
+  }
+
   function getLoginSubject(storage) {
     var st = storageOf(storage);
     var data = st ? readJson(st, SUBJECT_KEY) : null;
@@ -210,10 +228,14 @@
           }
         };
       }
-      // 登录体系已接入但主体信息不完整 → E1（阻断，不允许手填，保证主体归属准确）
+      // 登录上下文不完整 → 回退注册资料；仍缺失才 E1（阻断，不允许手填，保证主体归属准确）
+      var reg = regSubject();
+      if (reg) return reg;
       return { ok: false, code: 'E1', error: MSG.subjectBlocked, subject: { company: '', contact: '', phone: '' } };
     }
-    // TBD-01 降级假设：登录体系未接入 → 模拟主体（页面需展示降级提示）
+    // 未写入登录上下文 → 优先注册资料；无注册资料时按 TBD-01 降级假设走模拟主体（页面需展示降级提示）
+    var reg2 = regSubject();
+    if (reg2) return reg2;
     return {
       ok: true,
       source: 'fallback',

@@ -96,19 +96,22 @@
       }
     ];
 
-    cards.forEach(c => {
-      const el = document.getElementById(c.id);
-      if (!el) return;
-      const note = document.getElementById(c.id + 'Note');
-      if (note) note.textContent = c.note;
-      if (c.target > 0) {
-        animateValue(el, c.target, c.format);
-      } else {
-        el.textContent = c.format(0);
-      }
-      const unit = document.getElementById(c.id + 'Unit');
-      if (unit) unit.textContent = c.unit;
-    });
+    cards.forEach(c => renderKpiCard(c));
+  }
+
+  // 单卡渲染：数值滚动 + 单位 + 说明
+  function renderKpiCard(c) {
+    const el = document.getElementById(c.id);
+    if (!el) return;
+    const note = document.getElementById(c.id + 'Note');
+    if (note) note.textContent = c.note;
+    if (c.target > 0) {
+      animateValue(el, c.target, c.format);
+    } else {
+      el.textContent = c.format(0);
+    }
+    const unit = document.getElementById(c.id + 'Unit');
+    if (unit) unit.textContent = c.unit;
   }
 
   // ===== 业务模块入口（已上线模块直达功能页，其余进入门户页）=====
@@ -250,18 +253,169 @@
   }
 
   // ===== KPI 卡点击进入对应模块 =====
-  function bindKpiNav() {
-    const map = { kpiAmount: '/contracts/contracts.html', kpiContracts: '/contracts/contracts.html',
-      kpiMines: '/mine/mine.html', kpiVoyages: '/ocean/ocean.html' };
+  function bindKpiNav(clientView) {
+    const ordersPage = '/business/orders.html';
+    const map = clientView
+      ? { kpiAmount: ordersPage, kpiContracts: ordersPage, kpiMines: ordersPage, kpiVoyages: ordersPage }
+      : { kpiAmount: '/contracts/contracts.html', kpiContracts: '/contracts/contracts.html',
+          kpiMines: '/mine/mine.html', kpiVoyages: '/ocean/ocean.html' };
     Object.keys(map).forEach(id => {
       const el = document.getElementById(id);
       if (el) el.addEventListener('click', () => { location.href = map[id]; });
     });
   }
 
+  // ===== 客户端视角：订单 KPI / 我的订单列表 / 最新车次动态 =====
+  const MODE_LABEL = { road: '汽运直达', rail: '铁路直达', inter: '公铁联运', custom: '自定义通道' };
+
+  function isClientView() {
+    const u = window.HZAuth && window.HZAuth.user;
+    return !!(u && u.role !== 'ops');
+  }
+
+  // 千分位整数
+  function fmtN(v) {
+    return (Number(v) || 0).toLocaleString('zh-CN');
+  }
+
+  // 拉取最新车次（失败按空处理，保证首页可渲染）
+  async function fetchTrips() {
+    try {
+      const data = await HZAPI.get('/api/trips');
+      return data && Array.isArray(data.trips) ? data.trips : [];
+    } catch (e) {
+      console.warn('车次数据拉取失败：', e);
+      return [];
+    }
+  }
+
+  // 客户端 KPI 卡图标（与口径对应：总订单=清单 / 总吨数=磅秤 / 在途订单=卡车 / 在途吨数=货船）
+  const CLIENT_KPI_ICONS = {
+    kpiAmount: '<svg viewBox="0 0 24 24"><path d="M8 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>',
+    kpiContracts: '<svg viewBox="0 0 24 24"><path d="M12 3v4"/><path d="M4 7h16"/><path d="M9 7l-2 7a3 3 0 0 0 10 0l-2-7"/></svg>',
+    kpiMines: '<svg viewBox="0 0 24 24"><path d="M3 16V8l7-2 5 3h4.5a1.5 1.5 0 0 1 1.5 1.5V16"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/><path d="M9.3 17.5h5.4"/></svg>',
+    kpiVoyages: '<svg viewBox="0 0 24 24"><path d="M4 13h16l-2 5H6z"/><path d="M8 13V8h8v5"/><path d="M12 8V4"/><path d="M2 21c1.5-1.2 3-1.2 4.5 0s3 1.2 4.5 0 3-1.2 4.5 0 3 1.2 4.5 0"/></svg>',
+  };
+
+  // 客户端 KPI：总订单 / 总吨数 / 在途订单 / 在途吨数（订单含已终止不计入）
+  function renderClientKpis(orders) {
+    const list = orders.filter(o => o.status !== 'terminated');
+    const tons = list.reduce((s, o) => s + (Number(o.cargoTotal) || 0), 0);
+    const transit = list.filter(o => o.status === 'shipping' || o.status === 'shipped');
+    const transitTons = transit.reduce((s, o) => s + (Number(o.cargoTotal) || 0), 0);
+
+    // 卡片标题与图标按客户端口径改写
+    const labels = { kpiAmount: '总订单', kpiContracts: '总吨数', kpiMines: '在途订单', kpiVoyages: '在途吨数' };
+    Object.keys(labels).forEach(id => {
+      const el = document.getElementById(id);
+      const card = el && el.closest('.kpi-card');
+      const lab = card && card.querySelector('.kpi-label');
+      if (lab) lab.textContent = labels[id];
+      const ico = card && card.querySelector('.kpi-icon');
+      if (ico && CLIENT_KPI_ICONS[id]) ico.innerHTML = CLIENT_KPI_ICONS[id];
+    });
+
+    [
+      { id: 'kpiAmount', target: list.length, format: wan, unit: '单', note: '全部有效订单' },
+      { id: 'kpiContracts', target: tons, format: wan, unit: '吨', note: '订单总吨数合计' },
+      { id: 'kpiMines', target: transit.length, format: wan, unit: '单', note: '执行中 / 已发运' },
+      { id: 'kpiVoyages', target: transitTons, format: wan, unit: '吨', note: '在途订单吨数合计' },
+    ].forEach(c => renderKpiCard(c));
+  }
+
+  // 「业务模块」面板 → 「我的订单」表格：一行一单，列为 订单号 / 品类 / 总吨数 / 状态，
+  // 客户端订单状态三态：待运输 / 运输中 / 运输完成；点击行进入物流跟踪
+  function renderClientOrders(orders) {
+    const grid = document.getElementById('moduleGrid');
+    if (!grid) return;
+    const panel = grid.closest('.home-panel');
+    if (panel) {
+      const t = panel.querySelector('.panel-title');
+      if (t) t.textContent = '我的订单';
+      const s = panel.querySelector('.panel-sub');
+      if (s) s.textContent = '订单号 · 品类 · 总吨数 · 状态';
+    }
+
+    const list = orders.filter(o => o.status !== 'terminated');
+    if (!list.length) {
+      grid.innerHTML = '<div class="trend-empty">暂无订单</div>';
+      return;
+    }
+    // 状态三态映射：创建/业务阶段 → 待运输；发运中/发运完成 → 运输中；已完成 → 运输完成
+    const state3 = o =>
+      (o.status === 'completed' || o.status === 'done') ? ['运输完成', 'done']
+      : (o.status === 'shipping' || o.status === 'shipped') ? ['运输中', 'transit']
+      : ['待运输', 'build'];
+
+    const rows = list.map(o => {
+      const st = state3(o);
+      return '<tr data-href="/transport/transport.html?order=' + encodeURIComponent(o.id || '') + '" title="查看该订单运输进度">' +
+        '<td>' + esc(o.id) + '</td>' +
+        '<td>' + esc(o.cargoName || '—') + '</td>' +
+        '<td class="num">' + fmtN(o.cargoTotal) + '</td>' +
+        '<td><span class="module-flag ' + st[1] + '">' + st[0] + '</span></td>' +
+      '</tr>';
+    }).join('');
+
+    grid.innerHTML =
+      '<table class="order-table">' +
+        '<thead><tr><th>订单号</th><th>品类</th><th class="num">总吨数（吨）</th><th>状态</th></tr></thead>' +
+        '<tbody>' + rows + '</tbody>' +
+      '</table>';
+
+    grid.querySelectorAll('tr[data-href]').forEach(tr => {
+      tr.addEventListener('click', () => { location.href = tr.getAttribute('data-href'); });
+    });
+  }
+
+  // 「最新动态」→ 最新车次运输动态（按更新时间倒序取 8 条）
+  function renderClientTrips(trips) {
+    const list = document.getElementById('activityList');
+    if (!list) return;
+    const panel = list.closest('.home-panel');
+    if (panel) {
+      const s = panel.querySelector('.panel-sub');   // 「合同 / 矿山 / 航次」副标题删除
+      if (s) s.remove();
+    }
+
+    if (!trips.length) {
+      list.innerHTML = '<li class="activity-empty">暂无车次动态</li>';
+      return;
+    }
+    const sorted = trips.slice().sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 8);
+    list.innerHTML = sorted.map(t => {
+      const d = new Date(Number(t.time));
+      const time = isNaN(d.getTime()) ? '' :
+        String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') +
+        ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      const text = '「' + (t.id || '—') + '」' + (MODE_LABEL[t.mode] || t.mode || '—') +
+        ' · ' + (t.cargo || '—') + ' ' + fmtN(t.tons) + '吨 · ' + (t.from || '—') + ' → ' + (t.to || '—');
+      return '<li class="activity-item">' +
+        '<span class="activity-dot ' + (isDoneTrip(t) ? 'green' : 'orange') + '"></span>' +
+        '<span class="activity-text">' + esc(text) + '</span>' +
+        '<span class="activity-time">' + esc(time) + '</span>' +
+      '</li>';
+    }).join('');
+  }
+
+  // 车次是否已完成（有实际到库重量视为完成；无 trips-store 时的轻量判断）
+  function isDoneTrip(t) {
+    return t && t.actualTons != null && t.actualTons !== '' && Number(t.actualTons) > 0;
+  }
+
+  // 等待登录角色就绪（auth-guard 异步拉取会话；超时兜底按运营端渲染）
+  function waitAuthReady() {
+    return new Promise(resolve => {
+      if (window.HZAuth && window.HZAuth.user) return resolve();
+      document.addEventListener('hz:auth-ready', () => resolve(), { once: true });
+      setTimeout(resolve, 2000);
+    });
+  }
+
   // ===== 异步启动：待数据基座就绪后装载共享数据并渲染 =====
   async function boot() {
     await HZDB.ready();
+    await waitAuthReady();
     renderGreet();
 
     // 数据层只读聚合；异常时按空数据处理，保证首页可渲染
@@ -270,11 +424,23 @@
     const mines = arr(HZDB.get('mines'));
     const voyages = arr(HZDB.get('voyages'));
 
+    // 客户端视角：订单 KPI + 我的订单列表 + 最新车次动态
+    // （合同金额趋势面板由页面内脚本按角色隐藏，此处跳过其数据渲染）
+    if (isClientView()) {
+      const orders = arr(HZDB.get('flowOrders'));
+      const trips = await fetchTrips();
+      renderClientKpis(orders);
+      renderClientOrders(orders);
+      renderClientTrips(trips);
+      bindKpiNav(true);
+      return;
+    }
+
     renderKpis(contracts, mines, voyages);
     renderModules();
     renderTrend(contracts);
     renderActivity(contracts, mines, voyages);
-    bindKpiNav();
+    bindKpiNav(false);
   }
   boot().catch(err => console.error('首页初始化失败：', err));
 })();

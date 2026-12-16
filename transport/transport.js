@@ -6,8 +6,12 @@
   'use strict';
 
   // 本页对应的导航路径（与 navbar.html 中 data-path 一致）
-  // 调度看板与车次实时进度独立页（progress.html）共享本脚本，由页面提前声明
-  const NAV_PATH = window.HZ_NAV_PATH || '运输调度管理 / 调度看板';
+  // 调度看板与车次实时进度独立页（progress.html）共享本脚本，由页面提前声明；
+  // 客户端视角菜单为一级项「物流跟踪」，选中态指向该键
+  function navPath() {
+    if (isClientRole()) return '物流跟踪';
+    return window.HZ_NAV_PATH || '运输调度管理 / 调度看板';
+  }
 
   // 设置导航栏选中态：子项高亮 + 展开父级菜单
   function setActiveNav() {
@@ -16,7 +20,7 @@
 
     navbar.querySelectorAll('.active').forEach(el => el.classList.remove('active'));
 
-    const item = navbar.querySelector(`[data-path="${NAV_PATH}"]`);
+    const item = navbar.querySelector(`[data-path="${navPath()}"]`);
     if (item) {
       item.classList.add('active');
       const group = item.closest('.nav-group');
@@ -82,6 +86,16 @@
 
   const els = {
     kpi: document.getElementById('kpi-grid'),
+    flow: document.getElementById('tv-flow'),
+    hero: document.querySelector('.module-hero'),
+    osTitle: document.getElementById('os-title'),
+    tripTitle: document.getElementById('trip-title'),
+    tvStats: document.getElementById('tv-stats'),
+    roadBody: document.getElementById('road-chains'),
+    roadNote: document.getElementById('road-note'),
+    railBody: document.getElementById('rail-chains'),
+    railNote: document.getElementById('rail-note'),
+    tvSummary: document.getElementById('tv-summary'),
     list: document.getElementById('trip-list'),
     lastUpdate: document.getElementById('last-update'),
     orderInput: document.getElementById('order-input'),
@@ -99,7 +113,7 @@
 
   // ===== 渲染：KPI 总览（仅调度看板，独立进度页无此区块）=====
   function renderKpi() {
-    if (!els.kpi) return;
+    if (!els.kpi || els.kpi.style.display === 'none') return;   // 客户端视角 KPI 已隐藏
     const trips = visibleTrips();
     const stat = key => {
       const list = trips.filter(t => t.mode === key);
@@ -134,6 +148,265 @@
       </div>`).join('');
   }
 
+  // ===== 视角切换：客户端隐藏 KPI 面板、显示「大宗物流运输流程」可视化；运营端保持原样 =====
+  function isClientRole() {
+    const user = window.HZAuth && window.HZAuth.user;
+    return !!(user && user.role !== 'ops');
+  }
+
+  function applyRoleView() {
+    const client = isClientRole();
+    if (els.kpi) els.kpi.style.display = client ? 'none' : '';
+    if (els.flow) els.flow.hidden = !client;
+    // 客户端视角：隐藏运营端模块头图，面板标题改为客户端文案，
+    // 隐藏车次面板内独立订单查询行（由「订单查询」面板统一驱动）
+    if (els.hero) els.hero.style.display = client ? 'none' : '';
+    if (els.osTitle) els.osTitle.textContent = client ? '订单查询' : '订单车次统计';
+    if (els.tripTitle) els.tripTitle.textContent = client ? '车次运输进度' : '车次实时进度';
+    if (els.orderInput && els.orderInput.parentElement) {
+      els.orderInput.parentElement.style.display = client ? 'none' : '';
+    }
+  }
+
+  // ===== 客户端流程可视化（1:1 还原设计图：白底深蓝卡片流 + 车辆插画 + 轨道胶囊）=====
+
+  // 链路阶段名
+  const TV_STAGES = {
+    road: ['汽车出港', '汽车在途', '汽车入库'],
+    rail: ['火车出港', '火车在途', '火车入库'],
+  };
+
+  // 车辆插画（集装箱卡车 / 蒸汽机车 / 仓库）
+  const TV_ILLU = {
+    truck: `<svg viewBox="0 0 120 64" fill="none">
+      <ellipse cx="60" cy="58" rx="52" ry="4" fill="#DBE7FB"/>
+      <rect x="14" y="12" width="58" height="30" rx="3" fill="#F08C1A"/>
+      <rect x="14" y="12" width="58" height="7" fill="#DE7A08"/>
+      <rect x="74" y="18" width="22" height="24" rx="3" fill="#E9EEF6"/>
+      <rect x="97" y="24" width="13" height="12" rx="2" fill="#E9EEF6"/>
+      <rect x="99" y="26" width="9" height="6" rx="1.5" fill="#2B6CB0"/>
+      <path d="M78 18v24M85 18v24" stroke="#C4D2E8" stroke-width="1.5"/>
+      <circle cx="30" cy="48" r="7" fill="#1D2939"/><circle cx="30" cy="48" r="3" fill="#B9C4D4"/>
+      <circle cx="48" cy="48" r="7" fill="#1D2939"/><circle cx="48" cy="48" r="3" fill="#B9C4D4"/>
+      <circle cx="100" cy="48" r="7" fill="#1D2939"/><circle cx="100" cy="48" r="3" fill="#B9C4D4"/>
+    </svg>`,
+    house: `<svg viewBox="0 0 120 64" fill="none">
+      <ellipse cx="60" cy="58" rx="52" ry="4" fill="#DBE7FB"/>
+      <path d="M18 28 60 8l42 20v4H18z" fill="#1E5BD6"/>
+      <rect x="22" y="30" width="76" height="24" fill="#E9EEF6"/>
+      <rect x="22" y="30" width="76" height="3" fill="#C4D2E8"/>
+      <rect x="46" y="34" width="28" height="20" rx="1" fill="#7BA3E8"/>
+      <path d="M48 38h24M48 43h24M48 48h24" stroke="#3B82F6" stroke-width="1.5"/>
+      <rect x="28" y="42" width="11" height="11" fill="#F08C1A"/>
+      <rect x="28" y="42" width="11" height="4" fill="#DE7A08"/>
+      <rect x="81" y="42" width="11" height="11" fill="#F08C1A"/>
+      <rect x="81" y="42" width="11" height="4" fill="#DE7A08"/>
+    </svg>`,
+    steam: `<svg viewBox="0 0 120 64" fill="none"><g transform="translate(120 0) scale(-1 1)">
+      <ellipse cx="60" cy="58" rx="52" ry="4" fill="#DBE7FB"/>
+      <rect x="16" y="14" width="34" height="28" rx="4" fill="#232B38"/>
+      <rect x="23" y="6" width="9" height="10" rx="2" fill="#3A4656"/>
+      <rect x="24" y="20" width="10" height="10" rx="2" fill="#C7D5EE"/>
+      <rect x="50" y="24" width="26" height="14" rx="2" fill="#3A4656"/>
+      <rect x="78" y="24" width="24" height="16" rx="3" fill="#232B38"/>
+      <path d="M14 44h94" stroke="#101828" stroke-width="3"/>
+      <circle cx="30" cy="50" r="6" fill="#101828"/><circle cx="30" cy="50" r="2.5" fill="#5A6B85"/>
+      <circle cx="48" cy="50" r="6" fill="#101828"/><circle cx="48" cy="50" r="2.5" fill="#5A6B85"/>
+      <circle cx="66" cy="50" r="6" fill="#101828"/><circle cx="66" cy="50" r="2.5" fill="#5A6B85"/>
+      <circle cx="88" cy="50" r="6" fill="#101828"/><circle cx="88" cy="50" r="2.5" fill="#5A6B85"/>
+    </g></svg>`,
+  };
+
+  // 胶囊 / 汇总条小图标
+  const TV_ICO = {
+    truck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="1.5" y="7" width="12" height="8" rx="1"/><path d="M13.5 10h4l3 3v2h-7z"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/><path d="M7.8 17.5h7.4"/></svg>',
+    train: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="3" width="14" height="13" rx="2.5"/><path d="M5 9.5h14"/><path d="M9 13h.01M15 13h.01"/><path d="M8.5 16 6.5 20M15.5 16l2 4"/><path d="M7 21h10"/></svg>',
+    box: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="M12 12 3 7m9 5 9-5m-9 5v10" stroke="#fff" stroke-width="1.4"/></svg>',
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/></svg>',
+  };
+
+  // 车次三段进度：0 待发出 → 1 在途（已发出未到库）→ 2 已入库
+  function tvPhaseOf(t) {
+    return isDone(t) ? 2 : (store.isDeparted(t) ? 1 : 0);
+  }
+
+  // 单条链路行：三段卡片（标题 + 大数字 + 插画）+ 轨道胶囊行
+  // metrics: { depart 计划吨数, transit 在途吨数, arrive 已入库吨数 }（由真实车次组计算）
+  function tvChainRow(t, no, kind, metrics) {
+    const stage = TV_STAGES[kind];
+    const ico = kind === 'road' ? TV_ICO.truck : TV_ICO.train;
+    const metric = v => `<div class="tv-metric"><b>${fmtTons(v)}</b><span class="unit">吨</span></div>`;
+
+    const railPill = (label, withNo) =>
+      `<div class="tv-rail-cell"><span class="tv-pill">${withNo ? `<span class="tv-no">TR-${String(no).padStart(2, '0')}</span>` : ''}<span class="tv-vehicle-ico">${ico}</span>${label}</span></div>`;
+
+    return `
+      <div class="tv-row">
+        <div class="tv-steps">
+          <div class="tv-step">
+            <div class="tv-card">
+              <div class="tv-card-info">
+                <div class="tv-card-title"><span>${stage[0]}</span></div>
+                ${metric(metrics.depart)}
+              </div>
+              <div class="tv-illu">${TV_ILLU[kind === 'road' ? 'truck' : 'steam']}</div>
+            </div>
+          </div>
+          <div class="tv-step">
+            <div class="tv-card">
+              <div class="tv-card-info">
+                <div class="tv-card-title"><span>${stage[1]}</span></div>
+                ${metric(metrics.transit)}
+              </div>
+              <div class="tv-illu">${TV_ILLU[kind === 'road' ? 'truck' : 'steam']}</div>
+            </div>
+          </div>
+          <div class="tv-step">
+            <div class="tv-card">
+              <div class="tv-card-info">
+                <div class="tv-card-title"><span>${stage[2]}</span></div>
+                ${metric(metrics.arrive)}
+              </div>
+              <div class="tv-illu">${TV_ILLU.house}</div>
+            </div>
+          </div>
+        </div>
+        <div class="tv-rail">
+          ${railPill(stage[0], true)}
+          ${railPill(stage[1], false)}
+          ${railPill(stage[2], false)}
+        </div>
+      </div>`;
+  }
+
+  // 渲染一条链路区块（kind: road / rail），进行中在前、最多展示 4 批
+  // srcTrips: 参与合计的真实车次组（聚合展示时与 rows 不同）
+  function tvRenderChain(kind, trips, bodyEl, noteEl, srcTrips) {
+    if (!bodyEl) return;
+    if (!trips.length) {
+      bodyEl.innerHTML = `<div class="tv-empty">暂无${kind === 'road' ? '公路' : '铁路'}运输车次</div>`;
+      if (noteEl) noteEl.textContent = '';
+      return;
+    }
+    const src = srcTrips && srcTrips.length ? srcTrips : trips;
+    const num = v => Number(v) || 0;
+    const metrics = {
+      depart: src.reduce((s, t) => s + num(t.tons), 0),
+      transit: src.filter(t => tvPhaseOf(t) === 1).reduce((s, t) => s + num(t.tons), 0),
+      arrive: src.reduce((s, t) => s + (t.actualTons != null ? num(t.actualTons) : 0), 0),
+    };
+    const sorted = trips.slice()
+      .sort((a, b) => (tvPhaseOf(b) === 2) - (tvPhaseOf(a) === 2) || (b.time || 0) - (a.time || 0));
+    const shown = sorted.slice(0, 4);
+    bodyEl.innerHTML = shown.map((t, i) => tvChainRow(t, i + 1, kind, metrics)).join('');
+    if (noteEl) {
+      noteEl.textContent = sorted.length > shown.length
+        ? `共 ${sorted.length} 批 · 当前展示最近 ${shown.length} 批`
+        : `共 ${sorted.length} 批`;
+    }
+  }
+
+  // 顶部统计条：总运量 / 公路运量 / 铁路运量 / 在途批次 / 入库完成率
+  function tvRenderStats(trips) {
+    if (!els.tvStats) return;
+    const sum = list => fmtTons(list.reduce((s, t) => s + (Number(t.tons) || 0), 0));
+    const roadTons = sum(trips.filter(t => t.mode === 'road'));
+    const railTons = sum(trips.filter(t => t.mode !== 'road'));
+    const transitTons = trips.filter(t => tvPhaseOf(t) === 1).reduce((s, t) => s + (Number(t.tons) || 0), 0);
+    const done = trips.filter(t => tvPhaseOf(t) === 2).length;
+    const rate = trips.length ? Math.round(done / trips.length * 100) + '%' : '—';
+    const dash = trips.length ? null : '—';
+    const icon = '<span class="tv-stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span>';
+    const unit = u => trips.length ? `<span class="unit">${u}</span>` : '';
+    els.tvStats.innerHTML = [
+      `${icon}总运量 <b>${dash || fmtTons(roadTons + railTons)}</b>${unit('吨')}`,
+      `${icon}公路运输 <b>${dash || roadTons}</b>${unit('吨')}`,
+      `${icon}铁路运输 <b>${dash || railTons}</b>${unit('吨')}`,
+      `${icon}在途吨数 <b>${dash || fmtTons(transitTons)}</b>${unit('吨')}`,
+      `${icon}入库完成率 <b>${rate}</b>`,
+    ].map(s => `<div class="tv-stat">${s}</div>`).join('');
+  }
+
+  // 底部全程可视化汇总条
+  function tvRenderSummary(trips) {
+    if (!els.tvSummary) return;
+    const sum = list => fmtTons(list.reduce((s, t) => s + (Number(t.tons) || 0), 0));
+    const road = trips.filter(t => t.mode === 'road');
+    const rail = trips.filter(t => t.mode !== 'road');
+    const done = trips.filter(t => tvPhaseOf(t) === 2);
+    // 综合损耗率：已过磅车次亏吨率均值（无数据展示 —）
+    const rated = done.filter(t => store.lossRate(t) != null);
+    const avgLoss = rated.length
+      ? (rated.reduce((s, t) => s + store.lossRate(t), 0) / rated.length).toFixed(2) + '%'
+      : '—';
+    const doneTons = done.reduce((s, t) => s + (Number(t.actualTons) || 0), 0);
+    const arrow = `<span class="tv-sum-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h13M12 6l6 6-6 6"/></svg></span>`;
+    const item = (ico, label, val) => `<span class="tv-sum-item"><span class="tv-vehicle-ico">${ico}</span>${label}<b>${val}</b></span>`;
+    els.tvSummary.innerHTML = [
+      '<span class="tv-sum-label">实际运输</span>',
+      item(TV_ICO.truck, '公路', `${sum(road)}吨`),
+      item(TV_ICO.train, '铁路', `${sum(rail)}吨`),
+      item(TV_ICO.box, '综合损耗率', avgLoss),
+      item(TV_ICO.home, '入库', `${fmtTons(doneTons)}吨`),
+    ].join(arrow);
+  }
+
+  // 批次合并：一个订单对应一个批次——公路/铁路多车次各聚合成一行，卡片数据取合计
+  function tvAggregateTrips(list) {
+    const byTime = list.slice().sort((a, b) => (a.time || 0) - (b.time || 0));
+    const first = byTime[0];
+    const active = list.find(t => tvPhaseOf(t) === 1)
+      || list.slice().sort((a, b) => (b.nodeIndex || 0) - (a.nodeIndex || 0))[0];
+    const num = v => v == null ? 0 : (Number(v) || 0);
+    return {
+      id: first.id,
+      cargo: [...new Set(list.map(t => (t.cargo || '').trim()).filter(Boolean))].join('、'),
+      tons: list.reduce((s, t) => s + num(t.tons), 0),
+      time: first.time,
+      from: first.from,
+      to: first.to,
+      mode: first.mode || 'rail',
+      nodeIndex: active ? active.nodeIndex : 0,
+      actualTons: list.some(t => t.actualTons != null) ? list.reduce((s, t) => s + num(t.actualTons), 0) : null,
+      loadedTons: list.some(t => t.loadedTons != null) ? list.reduce((s, t) => s + num(t.loadedTons), 0) : null,
+    };
+  }
+
+  // 渲染客户端流程可视化：仅在客户端视角执行；未选订单时数据空白，选订单后展示该订单链路
+  function renderFlow() {
+    if (!els.flow || els.flow.hidden) return;
+    const q = statQuery.trim().toUpperCase();
+    const trips = q ? state.trips.filter(t => String(t.orderId || '').toUpperCase() === q) : [];
+
+    tvRenderStats(trips);
+
+    if (!q) {
+      if (els.roadBody) els.roadBody.innerHTML = '<div class="tv-empty">暂无数据 · 请先在上方 <b>「订单车次统计」</b> 输入订单号查询，流程图将展示该订单的公路 / 铁路运输链路</div>';
+      if (els.railBody) els.railBody.innerHTML = '';
+      if (els.roadNote) els.roadNote.textContent = '';
+      if (els.railNote) els.railNote.textContent = '';
+      if (els.tvSummary) els.tvSummary.innerHTML = '';
+      return;
+    }
+    if (!trips.length) {
+      if (els.roadBody) els.roadBody.innerHTML = `<div class="tv-empty">订单 <b>${esc(q)}</b> 暂无运输车次</div>`;
+      if (els.railBody) els.railBody.innerHTML = '';
+      if (els.roadNote) els.roadNote.textContent = '';
+      if (els.railNote) els.railNote.textContent = '';
+      if (els.tvSummary) els.tvSummary.innerHTML = '';
+      return;
+    }
+
+    // 公路 / 铁路运输：一个订单对应一个批次，多车次合并为一行，卡片大数字为该订单合计
+    const roadTrips = trips.filter(t => t.mode === 'road');
+    tvRenderChain('road', roadTrips.length ? [tvAggregateTrips(roadTrips)] : [], els.roadBody, els.roadNote, roadTrips);
+    if (els.roadNote) els.roadNote.textContent = roadTrips.length > 1 ? `共 ${roadTrips.length} 车次 · 已按订单合并展示` : '';
+    const railTrips = trips.filter(t => t.mode === 'rail' || t.mode === 'inter');
+    tvRenderChain('rail', railTrips.length ? [tvAggregateTrips(railTrips)] : [], els.railBody, els.railNote, railTrips);
+    if (els.railNote) els.railNote.textContent = railTrips.length > 1 ? `共 ${railTrips.length} 车次 · 已按订单合并展示` : '';
+    tvRenderSummary(trips);
+  }
+
   // 点击 KPI 卡片：跳转车次实时进度页（按该运输方式筛选；若已查询订单则同时带上订单号）
   if (els.kpi) els.kpi.addEventListener('click', e => {
     const card = e.target.closest('.kpi-card[data-mode]');
@@ -151,13 +424,27 @@
   const osClear = document.getElementById('os-clear');
   const osList = document.getElementById('os-suggestions');
 
-  // 应用订单查询：KPI 与通道卡仅统计该订单名下车次；无匹配时保持全局视图
+  // 客户端联动：「订单查询」面板为唯一订单入口，同步驱动流程图与下方车次列表
+  function syncClientOrderQuery(q) {
+    if (!isClientRole()) return;
+    statQuery = q;
+    if (osInput) osInput.value = q;
+    orderQuery = q;
+    if (els.orderInput) els.orderInput.value = q;
+    renderFlow();
+    renderKpi();
+    renderList();
+  }
+
+  // 应用订单查询：KPI 与通道卡仅统计该订单名下车次；客户端流程图与车次列表同步切换
   function applyOrderStat() {
     const q = (osInput?.value || '').trim().toUpperCase();
     const exists = q && state.trips.some(t => (t.orderId || '').toUpperCase() === q);
     statQuery = exists ? q : '';
     renderKpi();
     renderChannels();
+    renderFlow();
+    syncClientOrderQuery(statQuery);
   }
 
   // 订单号输入建议（与全局车次订单号同步）
@@ -271,6 +558,12 @@
 
   function renderList() {
     if (!els.list) return;   // 调度看板已移除进度面板，仅独立进度页渲染列表
+    // 客户端：未选订单时展示空白提示，不展示全部车次
+    if (isClientRole() && !orderQuery.trim()) {
+      if (els.orderBar) { els.orderBar.hidden = true; els.orderBar.innerHTML = ''; }
+      els.list.innerHTML = '<div class="trip-empty">请先在上方「订单查询」输入订单号，查看对应车次运输进度</div>';
+      return;
+    }
     // 订单号查询优先：查询状态下显示该订单名下全部车次（忽略方式筛选）
     const q = orderQuery.trim().toUpperCase();
     const list = state.trips
@@ -327,12 +620,21 @@
   }
 
   function renderAll() {
+    applyRoleView();
     renderKpi();
+    renderFlow();
     renderOrderSuggestions();
     renderOrderStatSuggestions();
     renderList();
     if (els.lastUpdate) els.lastUpdate.textContent = hhmmss(Date.now());
   }
+
+  // 登录角色就绪后重渲染：客户端切换为流程可视化视角，并修正菜单选中态
+  document.addEventListener('hz:auth-ready', () => {
+    applyRoleView();
+    renderFlow();
+    setActiveNav();
+  });
 
   // 设置筛选方式：同步筛选栏选中态并重渲染列表（KPI 跳转与手动点击共用）
   function setFilterMode(mode) {
@@ -371,6 +673,7 @@
     orderQuery = '';
     els.orderInput.value = '';
     renderList();
+    syncClientOrderQuery('');
   });
 
   // 点击车次行内的订单号链接，直接查询该订单（仅独立进度页有列表）
@@ -380,6 +683,7 @@
     orderQuery = link.dataset.order;
     els.orderInput.value = orderQuery;
     renderList();
+    syncClientOrderQuery(orderQuery);
   });
 
   // ===== 数据同步（人工维护模式）：每 5 秒直拉最新车次数据，不做任何自动推进 =====
@@ -408,6 +712,11 @@
     if (urlOrder && els.orderInput) {
       orderQuery = urlOrder.trim();
       els.orderInput.value = orderQuery;
+    }
+    // 客户端物流跟踪：URL order 参数直接作为订单车次统计查询（流程图立即可见）
+    if (urlOrder && osInput) {
+      osInput.value = urlOrder.trim();
+      applyOrderStat();
     }
     renderAll();
     setInterval(refreshData, 5000);

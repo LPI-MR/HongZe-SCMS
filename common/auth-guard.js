@@ -18,13 +18,12 @@
   var LOGIN_PAGE = '/login.html';
   var SIDEBAR_ID = 'hz-auth-user';
 
-  // 客户端（企业用户）页面白名单：首页 / 订单管理（下单全流程）/ 运输调度管理；
+  // 客户端（企业用户）页面白名单：首页 / 新建订单（下单全流程）/ 我的订单 / 物流跟踪；
   // 运营端（ops）不设限制，可访问全部模块
   var CLIENT_ALLOW_EXACT = [
     '/index.html',
-    '/transport/transport.html',
-    '/transport/progress.html',
-    '/transport/transport-entry.html'
+    '/business/orders.html',
+    '/transport/transport.html'
   ];
   var CLIENT_ALLOW_PREFIX = ['/business/flow/'];   // 订单管理：新建订单 / 港口 / 运力 / 运输方案 / 详情
 
@@ -120,7 +119,10 @@
 
   /* ---------- 退出登录 ---------- */
   function logout() {
+    // 先消费完响应体再跳转：避免 location.replace 掐断流式响应体产生
+    // net::ERR_ABORTED 日志，并确保服务端确认登出后才离开页面
     fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
+      .then(function (resp) { return resp.json().catch(function () { /* 非 JSON 响应忽略 */ }); })
       .catch(function () { /* 网络异常也照常跳转，服务端会话到期自动失效 */ })
       .then(function () { location.replace(LOGIN_PAGE); });
   }

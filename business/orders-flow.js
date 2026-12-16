@@ -168,7 +168,7 @@
       tr.dataset.amount = amount || 0;
       // 检索文本：与台账行同口径（可见业务列，原始数值可搜，不含按钮文案 / 内部属性）
       tr.dataset.search = [
-        o.id, o.trader || '', o.cargoName || '',
+        o.id, o.cargoName || '',
         qty || '', amount || '', o.mine || '',
         v ? (v.voyage_code || '') : '', pill, tr.dataset.date
       ].join(' ');
@@ -178,8 +178,6 @@
         '<td class="col-check"></td>' +
         '<td class="col-index"></td>' +
         '<td class="mono-code"><a class="flow-detail-link" href="' + detailHref + '" target="_blank" rel="noopener">' + data.esc(o.id) + '</a></td>' +
-        '<td>—</td>' +
-        '<td>' + data.esc(o.trader || '—') + '</td>' +
         '<td>' + data.esc(o.cargoName || '—') + '</td>' +
         '<td class="col-num">' + data.fmtNum(qty) + '</td>' +
         '<td class="col-num">' + (amount > 0 ? fmtAmountCN(amount) : '—') + '</td>' +
@@ -189,10 +187,12 @@
         '<td class="col-date">' + data.esc(data.fmtDateShort(o.createdAt)) + '</td>' +
         '<td class="col-detail"><a class="flow-detail-link" href="' + detailHref + '" target="_blank" rel="noopener">流程详情</a></td>' +
         '<td class="col-action"><div class="cell-actions">' +
+          '<button type="button" class="flow-edit" data-flow-edit="' + data.esc(o.id) + '">修改</button>' +
           '<button type="button" class="flow-del" data-flow-del="' + data.esc(o.id) + '">删除</button>' +
         '</div></td>';
 
-      tbody.appendChild(tr);
+      // 创建阶段订单即最新订单：插入表头侧，保证「新创建的在最上面」
+      tbody.insertBefore(tr, tbody.firstChild);
     });
   }
 
@@ -252,6 +252,13 @@
     const tbody = document.querySelector('.ledger-table tbody');
     if (!tbody) return;
     tbody.addEventListener('click', async e => {
+      // 修改：进入流程详情页编辑
+      const editBtn = e.target.closest('.flow-edit');
+      if (editBtn) {
+        const id = editBtn.dataset.flowEdit;
+        if (id) window.open('flow/order-detail.html?id=' + encodeURIComponent(id), '_blank', 'noopener');
+        return;
+      }
       const btn = e.target.closest('.flow-del');
       if (!btn) return;
       const id = btn.dataset.flowDel;

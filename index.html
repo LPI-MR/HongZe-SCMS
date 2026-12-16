@@ -125,6 +125,20 @@
   <script src="/common/hz-api.js"></script>
   <script src="/common/hz-db.js"></script>
   <!-- 首页逻辑：真实数据聚合 + 模块入口 + 趋势图 + 最新动态 -->
-  <script src="index.js?v=20261115a"></script>
+  <script src="index.js?v=20261216b"></script>
+  <!-- 客户端视角裁剪：隐藏合同金额趋势面板（运营端保留） -->
+  <script>
+    (function () {
+      function applyClientView() {
+        var u = window.HZAuth && window.HZAuth.user;
+        if (!u || u.role === 'ops') return;
+        var wrap = document.getElementById('trendChart');
+        var panel = wrap && wrap.closest('.home-panel');
+        if (panel) panel.style.display = 'none';
+      }
+      document.addEventListener('hz:auth-ready', applyClientView);
+      if (window.HZAuth && window.HZAuth.user) applyClientView();
+    })();
+  </script>
 </body>
 </html>

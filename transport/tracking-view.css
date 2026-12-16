@@ -1,0 +1,334 @@
+/* ============================================================
+   tracking-view.css · 客户端物流流程可视化（大宗物流运输流程）
+   1:1 还原设计图：白底深蓝板 / 顶部统计条 / 双链路卡片流
+   （左文右车辆插画）/ 轨道胶囊行 / 底部全程可视化条
+   ============================================================ */
+
+/* ===== 总板：白色画布 + 深蓝描边（与下方面板保持间距） ===== */
+.tv-flow {
+  background: #fff;
+  border: 2px solid #1E5BD6;
+  border-radius: 14px;
+  padding: 18px 22px 20px;
+  margin-bottom: 18px;
+}
+
+/* ===== 页头标题：居中 + 两侧装饰线 ===== */
+.tv-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.tv-head-line {
+  flex: 1;
+  max-width: 300px;
+  height: 4px;
+  background: linear-gradient(90deg, transparent, #1E5BD6);
+  clip-path: polygon(0 45%, 100% 45%, 100% 55%, 0 55%);
+}
+.tv-head-line:last-child { transform: scaleX(-1); }
+.tv-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 6px;
+  color: #123B8F;
+  white-space: nowrap;
+}
+
+/* ===== 顶部统计条 ===== */
+.tv-stats {
+  display: flex;
+  align-items: stretch;
+  border: 2px solid #1E5BD6;
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.tv-stat {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #123B8F;
+  white-space: nowrap;
+}
+.tv-stat + .tv-stat { border-left: 2px solid #1E5BD6; }
+.tv-stat b { font-size: 15px; color: #E8590C; font-weight: 800; }
+.tv-stat .unit { font-size: 12px; color: #123B8F; margin-left: 1px; }
+.tv-stat-icon {
+  width: 18px; height: 18px;
+  display: inline-flex; color: #1E5BD6;
+}
+.tv-stat-icon svg { width: 100%; height: 100%; }
+
+/* ===== 链路区块标题：左侧竖条 + 粗体 ===== */
+.tv-chain { margin-bottom: 12px; }
+.tv-chain-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  background: linear-gradient(90deg, #1E5BD6 0%, #3B82F6 100%);
+  border-radius: 8px;
+  padding: 8px 14px;
+  box-shadow: 0 2px 6px rgba(18, 59, 143, .25);
+}
+.tv-chain-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  padding-left: 14px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #fff;
+}
+.tv-chain-tag::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 50%;
+  transform: translateY(-50%);
+  width: 5px; height: 18px;
+  background: #fff;
+  border-radius: 2px;
+}
+.tv-chain-tag .tv-vehicle-ico {
+  width: 22px; height: 22px;
+  color: #fff;
+}
+.tv-chain-note { font-size: 12px; color: rgba(255, 255, 255, .88); font-weight: 600; }
+
+/* ===== 链路行：卡片 + 轨道胶囊 ===== */
+.tv-row { margin-bottom: 14px; }
+
+/* 三段卡片：左文右图 */
+.tv-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 40px;
+  position: relative;
+}
+.tv-step { position: relative; }
+
+/* 卡片间粗箭头 */
+.tv-step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: -33px;
+  width: 26px;
+  height: 10px;
+  transform: translateY(-50%);
+  background:
+    linear-gradient(135deg, transparent 50%, #1E5BD6 50%, #1E5BD6 100%) 100% 0 / 10px 10px no-repeat,
+    linear-gradient(45deg, transparent 50%, #1E5BD6 50%, #1E5BD6 100%) 100% 100% / 10px 10px no-repeat,
+    linear-gradient(#1E5BD6, #1E5BD6) 0 50% / 18px 10px no-repeat;
+}
+.tv-step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: -33px;
+  width: 8px;
+  height: 10px;
+  transform: translateY(-50%);
+  background: #fff;
+  z-index: 1;
+}
+
+/* 卡片本体（同行等高：与出港卡一致） */
+.tv-card {
+  position: relative;
+  display: flex;
+  height: 100%;
+  background: #fff;
+  border: 2px solid #123B8F;
+  border-radius: 10px;
+  box-shadow: 3px 4px 0 rgba(18, 59, 143, .18);
+  min-height: 150px;
+  overflow: hidden;
+}
+.tv-card-info {
+  flex: 1 1 55%;
+  padding: 10px 4px 10px 14px;
+  min-width: 0;
+}
+.tv-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #123B8F;
+  margin-bottom: 6px;
+}
+
+/* 大数字 + 单位（卡片核心指标） */
+.tv-metric {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 0;
+}
+.tv-metric b {
+  font-size: 30px;
+  font-weight: 800;
+  color: #E8590C;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tv-metric .unit {
+  font-size: 14px;
+  font-weight: 700;
+  color: #123B8F;
+}
+
+/* 右侧车辆插画区 */
+.tv-illu {
+  flex: 0 0 42%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+}
+.tv-illu svg { width: 100%; max-width: 110px; height: auto; }
+
+/* 轨道胶囊行：TR 编号 + 阶段名 */
+.tv-rail {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 40px;
+  margin-top: 10px;
+  position: relative;
+}
+.tv-rail::before {
+  content: '';
+  position: absolute;
+  left: 10px; right: 10px; top: 50%;
+  height: 3px;
+  transform: translateY(-50%);
+  background: #1E5BD6;
+}
+.tv-rail-cell {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+}
+.tv-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #1E5BD6;
+  color: #fff;
+  border-radius: 999px;
+  padding: 4px 16px 4px 6px;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 2px 6px rgba(18, 59, 143, .35);
+}
+.tv-pill .tv-vehicle-ico {
+  width: 24px; height: 24px;
+  background: #fff;
+  border-radius: 50%;
+  color: #1E5BD6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+}
+.tv-pill .tv-no {
+  background: #fff;
+  color: #1E5BD6;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+/* ===== 底部全程可视化条 ===== */
+.tv-summary {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  border-top: 3px solid #1E5BD6;
+  padding-top: 14px;
+  flex-wrap: wrap;
+}
+.tv-sum-label {
+  font-size: 15px;
+  font-weight: 800;
+  color: #123B8F;
+  margin-right: 10px;
+  position: relative;
+  padding-left: 12px;
+}
+.tv-sum-label::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 50%;
+  transform: translateY(-50%);
+  width: 5px; height: 16px;
+  background: #1E5BD6;
+  border-radius: 2px;
+}
+.tv-sum-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #123B8F;
+  white-space: nowrap;
+}
+.tv-sum-item b { color: #E8590C; font-weight: 800; }
+.tv-sum-item .tv-vehicle-ico { width: 26px; height: 26px; color: #E8590C; }
+.tv-sum-arrow {
+  width: 20px; height: 12px;
+  color: #1E5BD6;
+  margin: 0 4px;
+}
+.tv-sum-arrow svg { width: 100%; height: 100%; }
+
+/* 小图标通用 */
+.tv-vehicle-ico { display: inline-flex; }
+.tv-vehicle-ico svg { width: 100%; height: 100%; }
+
+/* ===== 空态（未选订单 / 无车次） ===== */
+.tv-empty {
+  border: 2px dashed rgba(30, 91, 214, .45);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .55);
+  padding: 34px 16px;
+  text-align: center;
+  color: #4A6BC0;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.tv-empty b { color: #1E5BD6; }
+
+/* ===== 响应式：窄屏纵向堆叠 ===== */
+@media (max-width: 900px) {
+  .tv-steps, .tv-rail { grid-template-columns: 1fr; gap: 14px; }
+  .tv-step:not(:last-child)::after { display: none; }
+  .tv-rail::before { display: none; }
+  .tv-stats { flex-wrap: wrap; }
+  .tv-stat { flex: 1 1 45%; border-left: none !important; border-top: 2px solid #1E5BD6; }
+  .tv-stat:nth-child(-n+2) { border-top: none; }
+  .tv-card { flex-direction: column; }
+  .tv-illu { flex-basis: auto; }
+}

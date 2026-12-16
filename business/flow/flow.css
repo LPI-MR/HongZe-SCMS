@@ -1573,6 +1573,33 @@
   border-top: 1px solid rgba(0, 0, 0, 0.05);
 }
 
+/* ===== 折叠面板：白色分组卡片（新建订单页 page-order-new 同款） ===== */
+.page-order-new .flow-collapse {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  box-shadow: var(--shadow-card);
+  margin-bottom: 14px;
+}
+
+.page-order-new .flow-collapse > .collapse-head {
+  background: #ffffff;
+  padding: 16px 20px;
+  font-size: 17px;
+  font-weight: 600;
+  color: #1d1d1f;
+  transition: background-color 0.2s;
+}
+
+.page-order-new .flow-collapse > .collapse-head:hover { background: rgba(0, 0, 0, 0.02); }
+.page-order-new .flow-collapse > .collapse-head:active { background: rgba(0, 0, 0, 0.05); }
+.page-order-new .flow-collapse > .collapse-head .arrow { width: 16px; height: 16px; color: #86868b; }
+.page-order-new .flow-collapse > .collapse-head .head-extra { font-size: 13px; color: #86868b; }
+
+.page-order-new .flow-collapse > .collapse-body {
+  padding: 6px 20px 20px;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+}
+
 /* ===== 表单字段：层级区分（标签次要 / 输入主体） ===== */
 .page-order-form .fgrid { gap: 16px 14px; }
 
