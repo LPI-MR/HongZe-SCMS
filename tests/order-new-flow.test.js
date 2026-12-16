@@ -390,4 +390,8 @@ test('接线：新建订单页脚本装配顺序完整（根绝对路径，默�
   assert.ok(html.indexOf('/business/flow/order-new.css') >= 0, '页面样式引用');
   assert.ok(html.indexOf('href="flow.css"') < 0 && html.indexOf('src="flow-data.js"') < 0,
     '不得残留相对路径资源引用');
+  // flow.css 必须以 <link rel="stylesheet"> 引入且不得以 <script> 引入（CSS 当 JS 加载时样式整体失效，
+  // 表现为折叠区箭头 SVG 失去 14px 约束撑成巨大方块，2026-12-16 渲染异常回归点）
+  assert.ok(/<link[^>]+flow\.css/.test(html), 'flow.css 须以 link rel=stylesheet 引入');
+  assert.ok(!/<script[^>]+flow\.css/.test(html), 'flow.css 不得以 script 引入');
 });

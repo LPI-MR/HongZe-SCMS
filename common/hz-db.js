@@ -107,7 +107,18 @@ window.HZDB = (function () {
       .then(() => { maskRemove(); return data; })
       .catch(err => {
         bootPromise = null;
-        maskFail('数据加载失败：' + (err && err.message || '未知错误'));
+        // 会话过期边界：重试必然仍 401，改引导重新登录并回跳当前页（避免无效重试死循环）
+        if (err && (err.status === 401 || err.code === 'UNAUTHENTICATED' || err.code === 'SESSION_EXPIRED')) {
+          retryBtn.textContent = '重新登录';
+          retryBtn.onclick = () => {
+            location.href = '/login.html?redirect=' + encodeURIComponent(location.pathname + location.search);
+          };
+          maskFail('登录态已过期，请重新登录后继续');
+        } else {
+          retryBtn.textContent = '重试';
+          retryBtn.onclick = () => { ready(true); };
+          maskFail('数据加载失败：' + (err && err.message || '未知错误'));
+        }
         throw err;
       });
     return bootPromise;
