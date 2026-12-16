@@ -320,6 +320,7 @@
       clearHint('cargoQuality');
     }
     refreshCoreSummary();
+    scheduleRefreshPlans(); // A7：矿山联动清空品类/货物，方案输入变化需重算
   }
 
   /* ==================== 品类下拉（矿山产品明细 category 同源） ==================== */
@@ -354,6 +355,7 @@
       }
     }
     refreshCoreSummary();
+    scheduleRefreshPlans(); // A7：品类参与通道组合 goods 匹配，变化需重算
   }
 
   /* ==================== 货物名称：矿山产品下拉（矿山管理 products_ext 同源） ==================== */
@@ -398,6 +400,7 @@
       showHint('cargoQuality', '该产品无品质明细，请手动填写', 'warn');
     }
     refreshCoreSummary();
+    scheduleRefreshPlans(); // A7：货物名称为组合 goods 入参，变化需重算
   }
 
   function initPortSS() {
@@ -407,6 +410,7 @@
         clearHint('port');
         syncWharfsToPort(); // 码头联动：按所选港口带出码头清单
         refreshCoreSummary();
+        scheduleRefreshPlans(); // A7：港口为闸门条件，点选赋值不派发 input 事件，需显式触发
       },
       emptyText: D.MSG.noBaseData,
     });
@@ -429,6 +433,7 @@
         state.dest = { station: st, yard: '', steel: '', auto: false };
         renderDest();
         refreshCoreSummary();
+        scheduleRefreshPlans(); // A7：目的地为闸门条件，站点切换重置堆场后需重算
       });
       els.destStations.appendChild(opt);
     });
@@ -464,6 +469,7 @@
         renderDest();
         clearHint('destination');
         refreshCoreSummary();
+        scheduleRefreshPlans(); // A7：选至堆场即闸门齐备，自动生成方案（用户常规自上而下填写顺序的关键触发点）
       });
       els.destYards.appendChild(opt);
     });
@@ -498,6 +504,7 @@
           state.dest.steel = state.dest.steel === name ? '' : name; // 支持取消选择
           renderDest();
           refreshCoreSummary();
+          scheduleRefreshPlans(); // A7：钢厂参与 destination 组合入参，变化需重算
         });
       }
       els.destSteels.appendChild(opt);
@@ -535,6 +542,7 @@
       clearHint('destination');
       renderDest();
       refreshCoreSummary();
+      scheduleRefreshPlans(); // A7：清除目的地后闸门不再齐备，方案回退「待触发」提示
     });
     renderDest();
   }
@@ -951,8 +959,12 @@
     });
     els.btnSubmit.addEventListener('click', submitOrder);
     els.btnReset.addEventListener('click', resetForm);
-    // A7 智能方案自动刷新：吨数/矿山/港口输入变化后重算（目的地/码头变化经重置或港口输入覆盖）
-    els.tonnage.addEventListener('input', scheduleRefreshPlans);
+    // A7 智能方案自动刷新：吨数/矿山/港口输入变化后重算；
+    // 矿山/港口点选与目的地级联不派发 input 事件，由各回调内的 scheduleRefreshPlans 显式触发
+    els.tonnage.addEventListener('input', () => {
+      scheduleRefreshPlans();
+      refreshCoreSummary(); // 吨数实时进入核心摘要并联动客户分配差额（方案与摘要保持一致）
+    });
     els.mine.addEventListener('input', scheduleRefreshPlans);
     els.port.addEventListener('input', scheduleRefreshPlans);
     els.planRetry.addEventListener('click', refreshPlans); // E6 重试
