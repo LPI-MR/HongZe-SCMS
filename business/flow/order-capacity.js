@@ -159,10 +159,13 @@
   };
 
   // 空白行工厂（统一）：仅中转行携带 transfer/roadCarrier
+  // F5：起终点默认绑定订单（起=到达港口，终=目的地钢厂/堆场），用户仍可修改
   function makeRow(kind, transfer) {
     const row = {
       id: data.genCapacityId(), channelType: KINDS[kind].channelType,
-      origin: '', destination: '', idleCapacity: 0, plannedQty: 0, price: 0, leadTime: 0, carrier: '',
+      origin: (order && order.destPort) || '',
+      destination: (order && order.destination ? (order.destination.steel || order.destination.yard) : '') || '',
+      idleCapacity: 0, plannedQty: 0, price: 0, leadTime: 0, carrier: '',
     };
     if (kind === 'transit') { row.transfer = transfer || ''; row.roadCarrier = ''; }
     return row;
@@ -517,7 +520,7 @@
     const holder = takePlaceholder(kind);
     let row;
     if (holder) {
-      // 复用占位行：保留原行 id，保证运输方案批次引用不失效
+      // 复用占位行：保留原行 id——运输方案批次按 capacityId 关联运力行（时效 / 单价联动来源），行 id 稳定才能避免批次引用失效
       Object.assign(holder, built, { id: holder.id });
       row = holder;
     } else {
@@ -646,6 +649,7 @@
   /* ==================== 保存 / 完成 / 报告 ==================== */
 
   // 保存全部通道运力：整体替换该订单运力记录（含 id/chanId，供运输方案批次关联与重复导入认领）
+  // F5 空白行过滤：与 takePlaceholder 口径一致并补起终点——全空行不落库，避免幽灵行混入④批次通道选项
   async function saveAll() {
     const list = allRows().map(r => {
       const item = {
@@ -661,15 +665,30 @@
       if (r.transfer) item.transfer = r.transfer;
       if (r.roadCarrier) item.roadCarrier = r.roadCarrier;
       return item;
-    });
-    return data.upsertCapacities(id, list);
+    }).filter(item =>
+      // 仅按实质业务字段判定（起终点为订单默认值恒非空，不计入——否则占位幽灵行永远过滤不掉，混入④批次通道选项）
+      !!(item.chanId || item.carrier || item.roadCarrier ||
+         item.idleCapacity || item.plannedQty || item.price)
+    );
+    const ok = await data.upsertCapacities(id, list);
+    if (ok) await ackStale('capacity');
+    return ok;
   }
 
-  // 完成方案：保存 + 状态更新为待确认 + 展示完成浮层（导出由浮层内"下载 PDF"触发）
+  // F8：运力数据已重新落库，视为对上游回改的核对确认（更新 staleAck 后守卫条过期提示消除）
+  async function ackStale(stage) {
+    order.staleAck = Object.assign({}, order.staleAck, { [stage]: new Date().toISOString() });
+    return data.patchOrder(id, { staleAck: order.staleAck });
+  }
+
+  // 完成方案：保存 + 分配闸门校验（F4：足额分配且存在有效单价）+ 状态推进至「方案编制中」+ 展示完成浮层
+  // （F1：经 transitionStatus 流转并写操作日志；闸门不通过阻断推进，不弹浮层）
   // （写库失败 HZDB 已 toast：不弹完成浮层，内存现场保留供重试）
   async function completePlan() {
     if (!await saveAll()) return;
-    if (!await data.updateOrderStatus(id, 'pending_confirm')) return;
+    const v = data.validateCapacityAllocation(allRows(), order.cargoTotal);
+    if (!v.ok) { toast(v.reason, 'error'); return; }
+    if (!await data.transitionStatus(id, 'plan', '当前操作员', 'capacity', '运力方案完成')) return;
     els.doneMask.hidden = false;
   }
 
@@ -856,6 +875,9 @@
     renderList('road');
     refreshMetrics();
     renderSmartSection();
+    // F4 按钮准入：「完成方案」仅在待运力（capacity）状态可推；
+    // 方案编制中（plan）及后续状态由④运输方案页确认推进，③保存数据即可
+    document.querySelectorAll('.js-complete').forEach(el => { el.hidden = order.status !== 'capacity'; });
     // 依赖校准：以订单当前字段 + 实时模块价格重算通道组合（不依赖建单时的过期快照）
     refreshSmartChannels();
 
@@ -869,6 +891,35 @@
     els.footer.hidden = false;
   }
 
+  // F3 环节准入软守卫 + F8 上游回改失效提示（软提示，不阻断操作）
+  function showGuard() {
+    let html = '';
+    // F8：上游回改（吨数/港口/目的地）晚于本环节核对确认时间 → 提示核对
+    const stale = order.staleDownstream;
+    const ackAt = order.staleAck && order.staleAck.capacity;
+    if (stale && stale.at && (!ackAt || new Date(stale.at) > new Date(ackAt))) {
+      const fields = Array.isArray(stale.fields) && stale.fields.length ? stale.fields.join('、') : '关键字段';
+      html += '<div class="guard-row"><span>上游订单信息已修改（' + data.esc(fields) + '），本环节运力数据可能过期，请核对后重新保存。</span></div>';
+    }
+    if (order.status !== 'capacity') {
+      const stages = {
+        draft: 'order-new.html', port: 'order-port.html',
+        capacity: 'order-capacity.html', plan: 'order-plan.html',
+      };
+      const meta = data.STATUS_META[order.status];
+      const label = meta ? meta.label : order.status;
+      const link = stages[order.status]
+        ? '<a href="' + stages[order.status] + '?id=' + encodeURIComponent(id) + '">前往该环节 →</a>'
+        : '<a href="order-detail.html?id=' + encodeURIComponent(id) + '">查看订单详情 →</a>';
+      html += '<div class="guard-row"><span>当前订单状态为「' + data.esc(label) + '」，与本环节不匹配，建议先完成对应环节再操作本页。</span>' + link + '</div>';
+    }
+    const bar = document.getElementById('guard-bar');
+    if (bar) {
+      if (html) { bar.innerHTML = html; bar.hidden = false; }
+      else bar.hidden = true;
+    }
+  }
+
   // ===== 异步启动：待数据基座就绪后装载数据、绑定事件并渲染 =====
   async function boot() {
     await HZDB.ready();
@@ -880,6 +931,7 @@
       return;
     }
 
+    showGuard();
     initPage();
   }
   boot().catch(err => console.error('运力方案页初始化失败：', err));

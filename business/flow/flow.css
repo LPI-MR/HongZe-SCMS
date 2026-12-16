@@ -95,6 +95,34 @@
 
 .flow-steps .step-line.done { background: var(--color-success); }
 
+/* ===== 环节准入软守卫提示条（F3：状态与环节不匹配时提示回链，不阻断操作） ===== */
+.guard-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: rgba(255, 149, 0, 0.10);
+  border: 1px solid rgba(255, 149, 0, 0.35);
+  color: var(--color-warning);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.guard-bar .guard-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.guard-bar a {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.guard-bar a:hover { text-decoration: underline; }
+
 /* ===== 面板卡片 ===== */
 .flow-panel {
   background: var(--gray-100);
@@ -1102,6 +1130,17 @@
   width: 96px;
   font-size: 13px;
   background: #fff;
+}
+
+/* 批次表只读联动值（时效 / 单价随所选运力行联动，不可编辑） */
+.batch-linked {
+  display: inline-block;
+  min-width: 56px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--gray-200);
+  color: var(--gray-500);
+  font-size: 13px;
 }
 
 /* 概览统计卡（详情各标签页顶部） */
@@ -2310,7 +2349,7 @@ body.lock-view {
   padding-top: var(--space-sm);
 }
 
-/* ===== F4 扩展：运输方案页成本最优提示（order-plan 页）===== */
+/* ===== F4 扩展：运输方案页单价最低提示（order-plan 页；「全链路成本最优」专属③智能方案口径）===== */
 .cap-best {
   display: inline-block;
   margin-left: 6px;

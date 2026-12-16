@@ -7,7 +7,7 @@
   <!-- 公共样式模板：全局变量 / 布局 / 导航 / 按钮与输入组件 -->
   <link rel="stylesheet" href="/css/common.css" />
   <!-- 业务流程模块样式：步骤条 / 折叠面板 / 表单网格 / 校验与摘要 -->
-  <link rel="stylesheet" href="flow.css?v=20261215a" />
+  <link rel="stylesheet" href="flow.css?v=20261216a" />
   <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（后端 /api/* 另有会话校验） -->
   <script src="/common/auth-guard.js"></script>
 </head>
@@ -43,6 +43,9 @@
         <span class="step-line"></span>
         <span class="step"><span class="idx">4</span>运输方案</span>
       </div>
+
+      <!-- 环节准入软守卫提示条（F3，由 order-capacity.js 控制） -->
+      <div class="guard-bar" id="guard-bar" hidden></div>
 
       <!-- 页面头部：标题 + 已自动保存 + 完成 / 导出操作 -->
       <div class="form-head" id="head" hidden>
@@ -149,12 +152,12 @@
     </main>
   </div>
 
-  <!-- 完成方案浮层（由 order-capacity.js?v=20261129a 控制） -->
+  <!-- 完成方案浮层（由 order-capacity.js?v=20261216a 控制） -->
   <div class="modal-mask" id="done-mask" hidden>
     <div class="modal" style="text-align:center">
       <div style="width:48px;height:48px;border-radius:50%;background:var(--color-success);color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px">✓</div>
-      <div class="modal-title">运输组织方案已完成</div>
-      <div class="modal-desc">订单 <span id="done-mono" style="font-family:monospace">—</span> 状态更新为 <span style="color:var(--color-warning);font-weight:600">待确认</span></div>
+      <div class="modal-title">运力方案已完成</div>
+      <div class="modal-desc">订单 <span id="done-mono" style="font-family:monospace">—</span> 状态更新为 <span style="color:var(--color-warning);font-weight:600">待方案</span>，请继续编制运输方案批次</div>
       <div class="modal-actions" style="flex-direction:column;gap:10px;margin-top:8px">
         <button type="button" class="btn-ghost js-keep" style="width:100%">继续修改</button>
         <button type="button" class="btn-ghost js-pdf" style="width:100%">下载 PDF</button>
@@ -167,7 +170,7 @@
 
   <!-- 打印导出区域（window.print 触发，屏幕上隐藏） -->
   <div class="print-area" id="print-area">
-    <div class="rpt-title">运输组织方案报告</div>
+    <div class="rpt-title">运力方案报告</div>
     <div class="rpt-sub" id="rpt-sub"></div>
     <h2 id="rpt-h-order">一、订单信息</h2>
     <div class="rpt-kv" id="rpt-order-kv"></div>
@@ -202,7 +205,7 @@
   <script src="/common/hz-api.js"></script>
   <script src="/common/hz-db.js"></script>
   <!-- 业务流程共享数据层 -->
-  <script src="flow-data.js?v=20261129a"></script>
+  <script src="flow-data.js?v=20261216a"></script>
   <!-- 订单台账数据层：流程订单达同步点后自动同步进台账（FR-03） -->
   <script src="../business-data.js?v=20261129a"></script>
   <!-- 通道模型底座 + 优化器：运力页以实时价格重算通道组合 -->
@@ -211,6 +214,6 @@
   <script src="order-new-data.js?v=20261129b"></script>
   <script src="channel-optimizer.js?v=20261129b"></script>
   <!-- 运力方案脚本 -->
-  <script src="order-capacity.js?v=20261129c"></script>
+  <script src="order-capacity.js?v=20261216a"></script>
 </body>
 </html>

@@ -45,6 +45,7 @@
     headMono: $('head-mono'),
     headStatus: $('head-status'),
     savedTip: $('saved-tip'),
+    toast: $('toast'),
     orderSection: $('order-section'),
     orderKv: $('order-kv'),
     portSection: $('port-section'),
@@ -94,7 +95,16 @@
     editing = !savedPlan;
   }
 
-  /* ==================== 保存提示 ==================== */
+  /* ==================== 通用 / 保存提示 ==================== */
+
+  let toastTimer = null;
+  function toast(msg, type) {
+    els.toast.textContent = msg;
+    els.toast.classList.toggle('error', type === 'error');
+    els.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2200);
+  }
 
   let savedTimer = null;
   function showSaved() {
@@ -111,28 +121,40 @@
     return meta ? meta.label : t;
   }
 
-  // 批次通道下拉选项：按运力列表去重，label 取对应运力显示名（含中转站后缀）
+  // 批次通道下拉选项：逐运力行生成（批次按 capacityId 关联运力行，不再按类型去重）；
+  // label 取运力显示名（含中转站），同显示名多行时追加承运商 / 行序区分
   function channelOptions() {
-    const seen = [];
+    const dup = {};
     caps.forEach(c => {
-      if (!seen.some(o => o.type === c.channelType)) {
-        seen.push({ type: c.channelType, label: data.channelLabel(c) });
-      }
+      const base = data.channelLabel(c) + '|' + (c.carrier || '');
+      dup[base] = (dup[base] || 0) + 1;
     });
-    return seen;
+    const used = {};
+    return caps.map(c => {
+      let label = data.channelLabel(c);
+      if (dup[label + '|' + (c.carrier || '')] > 1 && c.carrier) label += '（' + c.carrier + '）';
+      if (used[label]) { used[label] += 1; label += ' #' + used[label]; }
+      else used[label] = 1;
+      return { capacityId: c.id, type: c.channelType, label };
+    });
   }
 
   /* ==================== 批次操作 ==================== */
 
-  // 添加批次：默认取第一条运力的通道 / 时效 / 运价
+  // 添加批次：默认取第一条运力行（通道 / 时效 / 单价随行联动）；无运力时阻断
   function addBatch() {
+    if (!caps.length) {
+      toast('尚无可用运力，请先在运力方案环节录入并保存运力后再添加批次', 'error');
+      return;
+    }
     const first = caps[0];
     batches.push({
       batchNo: batches.length + 1,
       qty: 0,
-      channelType: first ? first.channelType : 'rail_direct',
-      leadTime: first ? Number(first.leadTime) || 0 : 0,
-      price: first ? Number(first.price) || 0 : 0,
+      capacityId: first.id,
+      channelType: first.channelType,
+      leadTime: Number(first.leadTime) || 0,
+      price: Number(first.price) || 0,
       remark: '',
     });
     renderBatches();
@@ -148,36 +170,36 @@
     refreshSummary();
   }
 
-  // 更新批次数字字段：仅直更运费小计与摘要（不重渲染，避免输入中断）
+  // 更新批次运量：时效 / 单价随运力行只读联动（仅运量可编辑）；直更运费小计与摘要（不重渲染，避免输入中断）
   function setBatch(idx, f, v) {
     const b = batches[idx];
-    if (!b) return;
-    b[f] = Number(v) || 0;
+    if (!b || f !== 'qty') return;
+    b.qty = Number(v) || 0;
     const tr = document.querySelector('[data-bidx="' + idx + '"]');
     const sub = tr && tr.querySelector('[data-bsub]');
     if (sub) sub.textContent = data.fmtMoney(b.qty * b.price);
     refreshSummary();
   }
 
-  // 切换批次通道：联动时效 / 运价（运力存在则取运力值，否则保留原值）
-  function onChannelChange(idx, ct) {
+  // 批次通道显示名（报告态）：按 capacityId 解析运力行显示名（与编辑态下拉同源）；
+  // 失效引用（运力行已删 / 变更）标注「待核对」；无 capacityId 的旧数据回退类型名
+  function batchChannelLabel(b) {
+    const cap = caps.find(c => c.id === b.capacityId);
+    if (cap) return data.channelLabel(cap);
+    return channelTypeLabel(b.channelType) + (b.capacityId ? '（待核对）' : '');
+  }
+
+  // 切换批次通道（按 capacityId）：时效 / 单价随所选运力行联动；回退占位项不改动批次
+  function onBatchChannelChange(idx, capId) {
     const b = batches[idx];
     if (!b) return;
-    const cap = caps.find(c => c.channelType === ct);
-    b.channelType = ct;
-    if (cap) {
-      b.leadTime = Number(cap.leadTime) || 0;
-      b.price = Number(cap.price) || 0;
-    }
-    const tr = document.querySelector('[data-bidx="' + idx + '"]');
-    if (tr) {
-      const lead = tr.querySelector('[data-bf="leadTime"]');
-      const price = tr.querySelector('[data-bf="price"]');
-      if (lead) lead.value = b.leadTime;
-      if (price) price.value = b.price;
-      const sub = tr.querySelector('[data-bsub]');
-      if (sub) sub.textContent = data.fmtMoney(b.qty * b.price);
-    }
+    const cap = caps.find(c => c.id === capId);
+    if (!cap) return;
+    b.capacityId = cap.id;
+    b.channelType = cap.channelType;
+    b.leadTime = Number(cap.leadTime) || 0;
+    b.price = Number(cap.price) || 0;
+    renderBatches();   // 时效 / 单价为只读联动展示，整表重渲染同步
     refreshSummary();
   }
 
@@ -235,6 +257,8 @@
   function updateEditingUI() {
     document.querySelectorAll('.js-edit').forEach(el => { el.hidden = editing; });
     document.querySelectorAll('.js-save').forEach(el => { el.hidden = !editing; });
+    // F4：「确认方案」仅在方案编制中（plan）且非编辑态可见（确认动作把状态推进到待确认）
+    document.querySelectorAll('.js-confirm').forEach(el => { el.hidden = editing || order.status !== 'plan'; });
     els.btnAddBatch.hidden = !editing;
   }
 
@@ -244,22 +268,50 @@
     updateEditingUI();
   }
 
-  // 保存方案：写回存储 + 状态保持待确认 + 回到报告态
-  // （写库失败 HZDB 已 toast：保留编辑态现场供重试，不切换报告态）
-  async function savePlan() {
-    if (!await data.upsertPlan({
+  // 批次数据落库（保存 / 确认共用）：upsertPlan 整体替换该订单批次
+  async function persistBatches() {
+    const ok = await data.upsertPlan({
       orderId: id,
       batches: batches.map(b => ({
         batchNo: b.batchNo,
         qty: Number(b.qty) || 0,
+        capacityId: b.capacityId || '',   // 关联③运力行（批次时效 / 单价联动来源）
         channelType: b.channelType,
         leadTime: Number(b.leadTime) || 0,
         price: Number(b.price) || 0,
         remark: b.remark || '',
       })),
       updatedAt: new Date().toISOString(),
-    })) return;
-    if (!await data.updateOrderStatus(id, 'pending_confirm')) return;
+    });
+    if (ok) await ackStale();
+    return ok;
+  }
+
+  // F8：批次数据已重新落库，视为对上游回改的核对确认（更新 staleAck 后守卫条过期提示消除）
+  async function ackStale() {
+    order.staleAck = Object.assign({}, order.staleAck, { plan: new Date().toISOString() });
+    return data.patchOrder(id, { staleAck: order.staleAck });
+  }
+
+  // 保存方案（F4/P11 暂存语义）：仅写回批次数据，不改变订单状态
+  // （写库失败 HZDB 已 toast：保留编辑态现场供重试，不切换报告态）
+  async function savePlan() {
+    if (!await persistBatches()) return;
+    editing = false;
+    renderBatches();
+    refreshSummary();
+    updateEditingUI();
+    updateHeadStatus();
+    showSaved();
+  }
+
+  // 确认方案（F4 拆分确认动作）：编辑态先落库 → 批次闸门校验（非空 / 单批次足量 / 与③运力分配一致 / 总量足额）
+  // → 状态推进至「待确认」（确认即进入台账同步点；闸门不通过阻断，状态维持方案编制中）
+  async function confirmPlan() {
+    if (editing && !await persistBatches()) return;
+    const v = data.validatePlanBatches(batches, order.cargoTotal, caps);
+    if (!v.ok) { toast(v.reason, 'error'); return; }
+    if (!await data.transitionStatus(id, 'pending_confirm', '当前操作员', 'transport', '运输方案确认')) return;
     order.status = 'pending_confirm';
     editing = false;
     renderBatches();
@@ -318,14 +370,15 @@
 
   function railRowsHtml(bestId) {
     const rails = caps.filter(c => c.channelType !== 'road');
-    if (!rails.length) return '<tr><td colspan="8" style="text-align:center;color:var(--gray-500);padding:24px 0">尚未录入铁路运力</td></tr>';
+    if (!rails.length) return '<tr><td colspan="9" style="text-align:center;color:var(--gray-500);padding:24px 0">尚未录入铁路运力</td></tr>';
     return rails.map(c =>
       '<tr>' +
-        '<td>' + data.esc(data.channelLabel(c)) + (c.id === bestId ? ' <span class="cap-best">成本最优</span>' : '') + '</td>' +
+        '<td>' + data.esc(data.channelLabel(c)) + (c.id === bestId ? ' <span class="cap-best">单价最低</span>' : '') + '</td>' +
         '<td>' + data.esc(c.origin || '—') + '</td>' +
         '<td>' + data.esc(c.transfer || '—') + '</td>' +
         '<td>' + data.esc(c.destination || '—') + '</td>' +
         '<td class="num">' + data.fmtNum(c.idleCapacity) + '</td>' +
+        '<td class="num">' + data.fmtNum(c.plannedQty) + '</td>' +
         '<td class="num">' + (c.price > 0 ? data.fmtNum(c.price) : '—') + '</td>' +
         '<td class="num">' + data.fmtNum(c.leadTime) + '</td>' +
         '<td>' + data.esc(c.carrier || '—') + '</td>' +
@@ -335,13 +388,14 @@
 
   function roadRowsHtml(bestId) {
     const roads = caps.filter(c => c.channelType === 'road');
-    if (!roads.length) return '<tr><td colspan="7" style="text-align:center;color:var(--gray-500);padding:24px 0">尚未录入公路运力</td></tr>';
+    if (!roads.length) return '<tr><td colspan="8" style="text-align:center;color:var(--gray-500);padding:24px 0">尚未录入公路运力</td></tr>';
     return roads.map(c =>
       '<tr>' +
-        '<td>公路直达' + (c.id === bestId ? ' <span class="cap-best">成本最优</span>' : '') + '</td>' +
+        '<td>公路直达' + (c.id === bestId ? ' <span class="cap-best">单价最低</span>' : '') + '</td>' +
         '<td>' + data.esc(c.origin || '—') + '</td>' +
         '<td>' + data.esc(c.destination || '—') + '</td>' +
         '<td class="num">' + data.fmtNum(c.idleCapacity) + '</td>' +
+        '<td class="num">' + data.fmtNum(c.plannedQty) + '</td>' +
         '<td class="num">' + (c.price > 0 ? data.fmtNum(c.price) : '—') + '</td>' +
         '<td class="num">' + data.fmtNum(c.leadTime) + '</td>' +
         '<td>' + data.esc(c.carrier || '—') + '</td>' +
@@ -350,7 +404,7 @@
   }
 
   function renderCapacityTables() {
-    // 全局唯一「成本最优」：跨铁路/公路全部运力行取最低单价行 id
+    // 全局唯一「单价最低」：跨铁路 / 公路全部运力行取最低单价行 id（「全链路成本最优」专属③智能方案口径）
     const bestId = bestPriceCapId(caps);
     els.railRows.innerHTML = railRowsHtml(bestId);
     els.roadRows.innerHTML = roadRowsHtml(bestId);
@@ -380,18 +434,19 @@
       return;
     }
     const best = priced[0];
-    box.innerHTML = '成本最优通道：<strong>' + data.esc(data.channelLabel(best)) +
+    box.innerHTML = '单价最低通道：<strong>' + data.esc(data.channelLabel(best)) +
       '</strong>（' + data.fmtNum(best.price) + ' 元/吨' +
       (best.leadTime > 0 ? ' · 时效 ' + data.fmtNum(best.leadTime) + ' 天' : '') +
       '），建议批次优先分配；后续通道按单价升序依次为 ' +
       priced.slice(1, 3).map(c => data.esc(data.channelLabel(c)) + ' ' + data.fmtNum(c.price) + ' 元/吨').join('、') +
-      (priced.length > 3 ? ' 等' : '');
+      (priced.length > 3 ? ' 等' : '') +
+      '。口径说明：本提示按运力行单价排序，不含中转/短驳等全链路成本；全链路成本最优以订单录入页智能方案为准。';
     box.hidden = false;
   }
 
   /* ==================== 批次表渲染 ==================== */
 
-  // 批次可编辑表：编辑态行内 input / select，报告态纯文本
+  // 批次可编辑表：编辑态行内 input / select（时效 / 单价随所选运力行只读联动），报告态纯文本
   function renderBatches() {
     if (!batches.length) {
       els.batchRows.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--gray-500);padding:24px 0">' +
@@ -402,19 +457,21 @@
     let html = '';
     batches.forEach((b, i) => {
       if (editing) {
+        // 失效引用（运力行已删 / 变更）：插入回退选项提示重选，选中不改动批次
         let rowOpts = opts;
-        if (!rowOpts.some(o => o.type === b.channelType)) {
-          rowOpts = rowOpts.concat([{ type: b.channelType, label: channelTypeLabel(b.channelType) }]);
+        if (!rowOpts.some(o => o.capacityId === b.capacityId)) {
+          rowOpts = rowOpts.concat([{ capacityId: b.capacityId || '', type: b.channelType,
+            label: channelTypeLabel(b.channelType) + '（运力已变更，请重选）' }]);
         }
         const selectOpts = rowOpts.map(o =>
-          '<option value="' + o.type + '"' + (o.type === b.channelType ? ' selected' : '') + '>' + data.esc(o.label) + '</option>'
+          '<option value="' + o.capacityId + '"' + (o.capacityId === b.capacityId ? ' selected' : '') + '>' + data.esc(o.label) + '</option>'
         ).join('');
         html += '<tr data-bidx="' + i + '">' +
           '<td><span class="batch-no">' + b.batchNo + '</span></td>' +
           '<td class="num"><input type="number" class="field-input" data-bf="qty" value="' + (b.qty || 0) + '" min="0"></td>' +
           '<td><select class="field-input" data-bch>' + selectOpts + '</select></td>' +
-          '<td class="num"><input type="number" class="field-input" data-bf="leadTime" value="' + (b.leadTime || 0) + '" min="0"></td>' +
-          '<td class="num"><input type="number" class="field-input" data-bf="price" value="' + (b.price || 0) + '" min="0"></td>' +
+          '<td class="num"><span class="batch-linked">' + data.fmtNum(b.leadTime) + '</span></td>' +
+          '<td class="num"><span class="batch-linked">' + (b.price > 0 ? data.fmtNum(b.price) : '—') + '</span></td>' +
           '<td class="num" data-bsub>' + data.fmtMoney(b.qty * b.price) + '</td>' +
           '<td><button type="button" class="route-del" data-bdel title="删除该批次">✕</button></td>' +
         '</tr>';
@@ -422,7 +479,7 @@
         html += '<tr data-bidx="' + i + '">' +
           '<td><span class="batch-no">' + b.batchNo + '</span></td>' +
           '<td class="num">' + data.fmtNum(b.qty) + '</td>' +
-          '<td>' + channelTypeLabel(b.channelType) + '</td>' +
+          '<td>' + data.esc(batchChannelLabel(b)) + '</td>' +
           '<td class="num">' + data.fmtNum(b.leadTime) + '</td>' +
           '<td class="num">' + (b.price > 0 ? data.fmtNum(b.price) : '—') + '</td>' +
           '<td class="num">' + data.fmtMoney(b.qty * b.price) + '</td>' +
@@ -493,7 +550,7 @@
           '<tr>' +
             '<td>' + b.batchNo + '</td>' +
             '<td>' + data.fmtNum(b.qty) + '</td>' +
-            '<td>' + channelTypeLabel(b.channelType) + '</td>' +
+            '<td>' + data.esc(batchChannelLabel(b)) + '</td>' +
             '<td>' + data.fmtNum(b.leadTime) + '</td>' +
             '<td>' + (b.price > 0 ? data.fmtNum(b.price) : '—') + '</td>' +
             '<td>' + data.fmtMoney(b.qty * b.price) + '</td>' +
@@ -532,13 +589,13 @@
       setBatch(Number(tr.dataset.bidx), t.dataset.bf, t.value);
     });
 
-    // 批次通道切换（联动时效 / 运价）
+    // 批次通道切换（按 capacityId 联动时效 / 单价）
     document.addEventListener('change', e => {
       const t = e.target;
       if (!t.matches || !t.matches('[data-bch]')) return;
       const tr = t.closest('[data-bidx]');
       if (!tr) return;
-      onChannelChange(Number(tr.dataset.bidx), t.value);
+      onBatchChannelChange(Number(tr.dataset.bidx), t.value);
     });
 
     document.addEventListener('click', e => {
@@ -551,6 +608,7 @@
       if (e.target.closest('#btn-add-batch')) { addBatch(); return; }
       if (e.target.closest('.js-edit')) { enterEdit(); return; }
       if (e.target.closest('.js-save')) { savePlan(); return; }
+      if (e.target.closest('.js-confirm')) { confirmPlan(); return; }
       if (e.target.closest('.js-pdf')) { downloadPdf(); return; }
     });
 
@@ -581,6 +639,35 @@
     els.footer.hidden = false;
   }
 
+  // F3 环节准入软守卫 + F8 上游回改失效提示（软提示，不阻断操作）
+  function showGuard() {
+    let html = '';
+    // F8：上游回改（吨数/港口/目的地）晚于本环节核对确认时间 → 提示核对
+    const stale = order.staleDownstream;
+    const ackAt = order.staleAck && order.staleAck.plan;
+    if (stale && stale.at && (!ackAt || new Date(stale.at) > new Date(ackAt))) {
+      const fields = Array.isArray(stale.fields) && stale.fields.length ? stale.fields.join('、') : '关键字段';
+      html += '<div class="guard-row"><span>上游订单信息已修改（' + data.esc(fields) + '），本环节批次数据可能过期，请核对后重新保存。</span></div>';
+    }
+    if (order.status !== 'plan') {
+      const stages = {
+        draft: 'order-new.html', port: 'order-port.html',
+        capacity: 'order-capacity.html', plan: 'order-plan.html',
+      };
+      const meta = data.STATUS_META[order.status];
+      const label = meta ? meta.label : order.status;
+      const link = stages[order.status]
+        ? '<a href="' + stages[order.status] + '?id=' + encodeURIComponent(id) + '">前往该环节 →</a>'
+        : '<a href="order-detail.html?id=' + encodeURIComponent(id) + '">查看订单详情 →</a>';
+      html += '<div class="guard-row"><span>当前订单状态为「' + data.esc(label) + '」，与本环节不匹配，建议先完成对应环节再操作本页。</span>' + link + '</div>';
+    }
+    const bar = document.getElementById('guard-bar');
+    if (bar) {
+      if (html) { bar.innerHTML = html; bar.hidden = false; }
+      else bar.hidden = true;
+    }
+  }
+
   // ===== 异步启动：待数据基座就绪后装载数据、绑定事件并渲染 =====
   async function boot() {
     await HZDB.ready();
@@ -592,6 +679,7 @@
       return;
     }
 
+    showGuard();
     init();
   }
   boot().catch(err => console.error('运输方案页初始化失败：', err));

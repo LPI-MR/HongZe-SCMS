@@ -33,6 +33,8 @@
   /* ==================== 页面状态 ==================== */
 
   const data = window.HZFlowData;
+  // F6 港口下拉同源：复用①订单录入的合并口径（港口管理 + 字典 dischargePorts + 种子）
+  const D = window.HZOrderNewData;
   const $ = id => document.getElementById(id);
   const els = {
     missing: $('missing'),
@@ -84,6 +86,28 @@
   // ===== 订单不存在：仅展示空状态（boot 中调用） =====
   function showMissing() {
     els.missing.hidden = false;
+  }
+
+  // F3 环节准入软守卫：订单状态与本环节（期望「待港口」）不匹配时显示提示条 + 回链（不阻断操作）
+  function showGuard() {
+    let html = '';
+    if (order.status !== 'port') {
+      const stages = {
+        draft: 'order-new.html', port: 'order-port.html',
+        capacity: 'order-capacity.html', plan: 'order-plan.html',
+      };
+      const meta = data.STATUS_META[order.status];
+      const label = meta ? meta.label : order.status;
+      const link = stages[order.status]
+        ? '<a href="' + stages[order.status] + '?id=' + encodeURIComponent(id) + '">前往该环节 →</a>'
+        : '<a href="order-detail.html?id=' + encodeURIComponent(id) + '">查看订单详情 →</a>';
+      html += '<div class="guard-row"><span>当前订单状态为「' + data.esc(label) + '」，与本环节不匹配，建议先完成对应环节再操作本页。</span>' + link + '</div>';
+    }
+    const bar = document.getElementById('guard-bar');
+    if (bar) {
+      if (html) { bar.innerHTML = html; bar.hidden = false; }
+      else bar.hidden = true;
+    }
   }
 
   /* ==================== 通用提示 ==================== */
@@ -315,7 +339,7 @@
   // 保存并下一步：先落库港口信息与订单状态，成功后再跳转（失败 HZDB 已 toast，留在本页）
   async function next() {
     if (!await data.upsertPort(port)) return;
-    if (!await data.updateOrderStatus(id, 'capacity')) return;
+    if (!await data.transitionStatus(id, 'capacity', '当前操作员', 'port', '港口信息提交')) return;
     location.href = 'order-capacity.html?id=' + encodeURIComponent(id);
   }
 
@@ -349,14 +373,17 @@
 
     // ===== 港口管理联动初始化：ss 下拉 / 默认提示 / 概要卡 =====
 
-    // 港口名称：选项来自「港口管理」；选择后渲染概要卡 + 自动填充码头/泊位/堆场
+    // 港口名称：F6 与①订单录入同源（D.listPortOptions：港口管理 + 字典 dischargePorts 合并）；选择后渲染概要卡 + 自动填充码头/泊位/堆场
     setupSS(
       document.querySelector('[data-field="portName"]'),
-      () => portRecords.map(p => ({
-        value: p.name,
-        label: p.name,
-        sub: kvGet(p.basicInfo, '所属地区') || p.subtitle || ''
-      })),
+      () => {
+        const hz = window.HZData;
+        const dictPorts = hz ? hz.dict('dischargePorts') : [];
+        return D.listPortOptions(portRecords, dictPorts).map(name => {
+          const rec = findPortRecord(name);
+          return { value: name, label: name, sub: rec ? (kvGet(rec.basicInfo, '所属地区') || rec.subtitle || '') : '' };
+        });
+      },
       name => {
         commitField('portName', name);
         const rec = findPortRecord(name);
@@ -370,14 +397,23 @@
       }
     );
 
-    // 码头：已选港口的港区列表；选择视为手动指定，恢复默认提示
+    // 码头：已选港口的港区列表 + ①订单录入所选码头（F7 并合去重，保证①所选码头②均可显式选择；②单选为准，①首项仅作预填）
     setupSS(
       document.querySelector('[data-field="wharf"]'),
       () => {
         const rec = findPortRecord(port.portName);
-        return (rec && Array.isArray(rec.zones) ? rec.zones : [])
+        const opts = (rec && Array.isArray(rec.zones) ? rec.zones : [])
           .filter(z => z && z.name)
           .map(z => ({ value: z.name, label: z.name, sub: z.location || '' }));
+        const zoneNames = {};
+        opts.forEach(o => { zoneNames[o.value] = true; });
+        (Array.isArray(order.wharfs) ? order.wharfs : []).forEach(w => {
+          const name = String(w || '').trim();
+          if (!name || zoneNames[name]) return;
+          zoneNames[name] = true;
+          opts.push({ value: name, label: name, sub: '订单录入所选' });
+        });
+        return opts;
       },
       v => { unmarkLinked('wharf'); commitField('wharf', v); },
       '请先选择上方港口名称'
@@ -444,6 +480,7 @@
       return;
     }
 
+    showGuard();
     initPage();
 
     els.missing.hidden = true;

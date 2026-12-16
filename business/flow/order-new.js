@@ -848,6 +848,18 @@
     });
   }
 
+  // F8：对比上游关键字段（吨数/港口/目的地），返回变更字段中文名列表（供下游失效标记）
+  function diffDownstreamFields(prev, next) {
+    const fields = [];
+    if ((Number(prev.cargoTotal) || 0) !== (Number(next.cargoTotal) || 0)) fields.push('吨数');
+    if (String(prev.destPort || '') !== String(next.destPort || '')) fields.push('港口');
+    const pd = prev.destination || {}, nd = next.destination || {};
+    if (String(pd.station || '') !== String(nd.station || '') ||
+        String(pd.yard || '') !== String(nd.yard || '') ||
+        String(pd.steel || '') !== String(nd.steel || '')) fields.push('目的地');
+    return fields;
+  }
+
   async function submitOrder() {
     if (state.submitting) return; // E8 防重：提交期间忽略重复点击
     const payload = collectPayload();
@@ -868,6 +880,14 @@
         order.id = editingOrder.id;
         order.status = editingOrder.status || 'port';
         order.createdAt = editingOrder.createdAt || nowIso;
+        // F8：保留数据治理字段（下游确认标记 / 上游回改记录），不随表单保存丢失
+        if (editingOrder.staleAck) order.staleAck = editingOrder.staleAck;
+        if (editingOrder.staleDownstream) order.staleDownstream = editingOrder.staleDownstream;
+        // F8：吨数/港口/目的地任一变化 → 标记下游数据待核对（随本次保存一并落库）
+        const diffFields = diffDownstreamFields(editingOrder, order);
+        if (diffFields.length) {
+          order.staleDownstream = { at: nowIso, fields: diffFields };
+        }
         // 客户分配（编辑态）：以本表单分配行覆盖；全空时保留原值避免丢失
         const assigned = state.custRows
           .filter(c => (c.name || '').trim())
@@ -892,10 +912,7 @@
         toast('已保存订单修改');
         return;
       }
-      // 港口信息预填（F6③/TBD-10：港口名/码头首项带入，拥堵度默认正常）
-      if (!await data.upsertPort(D.buildPortPrefill(order))) return;
-      // 运力方案预填（F6③）：仅按「已勾选通道组合」生成实价运力行（携 chanId 防重复导入）
-      if (!await data.upsertCapacities(order.id, D.buildCapacityFromChannels(order, data.genCapacityId))) return;
+      // F2 预写收敛：港口信息/运力方案不再建单时预写落库，由②③环节页自行提交（智能通道导入仍可认领 chanId）
       state.savedOrder = order; // 成功浮层跳转（进入港口信息 / 订单详情）携带订单 id
       // 提交成功浮层（TBD-08：进入下一步为主操作）
       els.successOrderId.textContent = order.id;
@@ -1012,6 +1029,13 @@
     document.title = '编辑订单 - 泓泽宜通 HongZe-SCMS';
     els.pageTitle.textContent = '编辑订单';
     els.pageSub.textContent = '订单编号 ' + editId + ' · 修改后保存将同步后续环节';
+    // F3 编辑态提示：订单已进入②③④环节时，提醒上游字段修改将触发下游失效标记（与 F8 呼应）
+    const editStageIdx = data.STATUS_ORDER.indexOf(existing.status);
+    if (editStageIdx > data.STATUS_ORDER.indexOf('port')) {
+      const meta = data.STATUS_META[existing.status];
+      els.pageSub.textContent = '订单编号 ' + editId + ' · 当前状态「' + (meta ? meta.label : existing.status) +
+        '」已进入后续环节，修改吨数/港口/目的地保存后，下游环节数据将标记为待核对';
+    }
     if (els.btnSubmit) els.btnSubmit.textContent = '保存修改';
 
     // 基础字段
