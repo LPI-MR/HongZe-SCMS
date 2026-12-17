@@ -48,7 +48,9 @@ function okPayload(over) {
     price: '800.00',
     port: '黄骅港',
     arrivalAt: '2026-11-13T08:00',
-    departAt: '2026-11-14T09:30',
+    pickupTime: '2026-11-16',
+    pickupPlan: '4000',
+    customsNode: '2万吨报关',
     wharfs: ['矿石码头', '综合码头'],
     vessel: '远盛海 008',
     destination: DEST_STEEL,
@@ -56,7 +58,17 @@ function okPayload(over) {
       company: '中远海运', scale: '5万吨级', type: '散堆船', route: '青岛—黄骅',
       runTime: '3天', seaPrice: '45元/吨', cycleTime: '7天', shipper: '发货方', consignee: '收货方',
     },
-    plans: { triggered: true, missing: [], plans: [{ type: 'road_direct', label: '汽运直达', qty: 28, unit: '天' }], computed_at: '2026-11-13 10:00:00' },
+    plans: {
+      triggered: true, missing: [],
+      channels: [{
+        id: 'chan-road_direct', mode: 'road_direct', channelType: 'road', label: '汽运直达',
+        path: '黄骅港 → 公路直达 → 天铁集团', legs: [], totalCost: 80.56, totalAmount: 5639200,
+        effSource: 'computed', missingLegs: [], carriers: { rail: '', road: ['万合集团', '河北陆港'] },
+        warehouse: null, line: '', transferStation: '', qty: { qty: 28, unit: '天' },
+      }],
+      selectedChannelIds: ['chan-road_direct'],
+      computed_at: '2026-11-13 10:00:00',
+    },
   }, over || {});
 }
 
@@ -317,7 +329,9 @@ test('表单全量校验：空表单按 BR-O03 字段顺序首个错误为矿山
   assert.ok(res.errors.mine);
   assert.ok(res.errors.category, '品类必填（矿山之后、货物名称之前）');
   assert.ok(res.errors.arrivalAt, '到港日期必选（年月日必选、时间可选）');
-  assert.ok(res.errors.departAt, '发运日期必选（年月日必选、时间可选）');
+  assert.ok(res.errors.pickupTime, '钢厂提货时间必选');
+  assert.ok(res.errors.pickupPlan, '提货计划必填');
+  assert.ok(res.errors.customsNode, '报关节点必填');
   assert.ok(res.errors.destination);
 });
 
@@ -343,16 +357,15 @@ test('表单全量校验：合法表单通过', () => {
   assert.deepEqual(res.errors, {});
 });
 
-test('表单全量校验：仅选日期（时分可选留空）通过；日期缺失提示到港/发运', () => {
+test('表单全量校验：仅选日期（时分可选留空）通过；日期缺失提示到港', () => {
   // 年月日必选、几点几分为可选：仅日期口径合法
-  const dateOnly = D.validateForm(okPayload({ arrivalAt: '2026-11-13', departAt: '2026-11-14' }), SUBJECT_OK);
+  const dateOnly = D.validateForm(okPayload({ arrivalAt: '2026-11-13' }), SUBJECT_OK);
   assert.equal(dateOnly.ok, true);
   // 日期未选 → 校验失败并给出对应文案
-  const missing = D.validateForm(okPayload({ arrivalAt: '', departAt: '' }), SUBJECT_OK);
+  const missing = D.validateForm(okPayload({ arrivalAt: '' }), SUBJECT_OK);
   assert.equal(missing.ok, false);
   assert.equal(missing.firstField, 'arrivalAt');
   assert.equal(missing.errors.arrivalAt, '请选择到港日期');
-  assert.equal(missing.errors.departAt, '请选择发运日期');
 });
 
 /* ==================== 6. 智能方案（F4 / BR-O07 / CL-1~CL-4 / A7） ==================== */
@@ -363,7 +376,7 @@ test('智能方案：未触发时返回缺失项提示（港口/目的地/吨数
   assert.ok(res.missing.includes('港口'));
   assert.ok(res.missing.includes('目的地（需选至堆场）'));
   assert.ok(res.missing.includes('吨数'));
-  assert.deepEqual(res.plans, []);
+  assert.equal(res.plans, undefined);
 });
 
 test('智能方案：仅选站点不触发（BR-O07 需至堆场）', () => {
@@ -378,50 +391,18 @@ test('智能方案：吨数非法不触发', () => {
   assert.deepEqual(res.missing, ['吨数']);
 });
 
-test('智能方案：触发后生成 3 套方案（CL-1/CL-2 向上取整、CL-3 线路）', () => {
+test('智能方案：触发后仅产出闸门信息（通道组合由优化器统一产出，无 plans 双轨）', () => {
   const res = D.computeSmartPlans({ tonnage: '70000', port: '黄骅港', destination: DEST_YARD });
   assert.equal(res.triggered, true);
-  assert.equal(res.plans.length, 3);
-  // CL-1：⌈70000/2500⌉ = 28 天
-  assert.equal(res.plans[0].type, 'road_direct');
-  assert.equal(res.plans[0].qty, 28);
-  assert.equal(res.plans[0].unit, '天');
-  // CL-2：⌈70000/3500⌉ = 20 列
-  assert.equal(res.plans[1].type, 'rail_transit');
-  assert.equal(res.plans[1].qty, 20);
-  assert.equal(res.plans[1].unit, '列');
-  assert.ok(res.plans[1].path.indexOf('短驳') >= 0);
-  // CL-2 公路短驳车次：⌈70000/33⌉ = 2122 车，基准文案同时给出铁路/公路口径
-  assert.equal(res.plans[1].road.qty, 2122);
-  assert.equal(res.plans[1].road.unit, '车');
-  assert.ok(res.plans[1].basis.indexOf('吨/车') >= 0);
-  assert.ok(res.plans[1].detail.indexOf('2122 车') >= 0);
-  // CL-4：铁路直达同列数并携带标识（PRD 4.2）
-  assert.equal(res.plans[2].type, 'rail_direct');
-  assert.equal(res.plans[2].qty, 20);
-  assert.equal(res.plans[2].tag, '中矿试单已打通通道');
+  assert.equal(res.plans, undefined); // 单一数据源：不再产出 plans[]
   // CL-3：武安站方向 → 沧港线
   assert.equal(res.line, D.LINE_CANGGANG);
-  assert.equal(res.plans[1].line, res.line);
-  assert.equal(res.plans[2].line, res.line);
   assert.ok(res.computed_at.length > 0);
 });
 
 test('智能方案：曹庄镇站方向 → 曹庄镇线（CL-3）', () => {
   const res = D.computeSmartPlans({ tonnage: '70000', port: '黄骅港', destination: { station: '曹庄镇站', yard: '曹庄镇站物流园' } });
   assert.equal(res.line, D.LINE_CAOZHUANG);
-});
-
-test('智能方案：非整吨向上取整（CL-4）', () => {
-  const res = D.computeSmartPlans({ tonnage: '70001', port: '黄骅港', destination: DEST_YARD });
-  assert.equal(res.plans[0].qty, 29);  // ⌈70001/2500⌉
-  assert.equal(res.plans[1].qty, 21); // ⌈70001/3500⌉
-});
-
-test('智能方案：末端节点优先钢厂（路径与运力预填口径一致）', () => {
-  const res = D.computeSmartPlans({ tonnage: '70000', port: '黄骅港', destination: DEST_STEEL });
-  assert.ok(res.plans[0].path.indexOf('天铁集团') >= 0);
-  assert.ok(res.plans[0].path.indexOf('黄骅港') === 0);
 });
 
 test('智能方案：异常安全——mock storage 抛错时回退种子不崩溃（页面 E6 兜底）', () => {
@@ -450,22 +431,22 @@ test('buildOrder：自然信息映射登录主体、字段映射完整（F2/F6�
   assert.equal(order.id, '');
 });
 
-test('buildOrder：到港/发运时间转 ISO（兼容现有 flow 口径）', () => {
+test('buildOrder：到港时间转 ISO（兼容现有 flow 口径）', () => {
   const order = D.buildOrder(okPayload(), SUBJECT_OK);
   assert.equal(order.loadingStart, new Date('2026-11-13T08:00').toISOString());
-  assert.equal(order.departure, new Date('2026-11-14T09:30').toISOString());
   // 仅日期口径：date-only 按 UTC 午夜解析，fmtDate 本地展示与 sail_date 截取均正确
-  const order3 = D.buildOrder(okPayload({ arrivalAt: '2026-11-13', departAt: '2026-11-14' }), SUBJECT_OK);
+  const order3 = D.buildOrder(okPayload({ arrivalAt: '2026-11-13' }), SUBJECT_OK);
   assert.equal(order3.loadingStart, new Date('2026-11-13').toISOString());
-  assert.equal(order3.departure, new Date('2026-11-14').toISOString());
-  const order2 = D.buildOrder(okPayload({ arrivalAt: '', departAt: '  ' }), SUBJECT_OK);
+  const order2 = D.buildOrder(okPayload({ arrivalAt: '' }), SUBJECT_OK);
   assert.equal(order2.loadingStart, '');
-  assert.equal(order2.departure, '');
 });
 
 test('buildOrder：目的地写入新字段并兼容映射 customers 单行末端节点', () => {
   const order = D.buildOrder(okPayload(), SUBJECT_OK);
-  assert.deepEqual(order.destination, { station: '武安站', yard: '河北陆港保税物流中心（保税堆场）', steel: '天铁集团' });
+  assert.deepEqual(order.destination, {
+    station: '武安站', yard: '河北陆港保税物流中心（保税堆场）', steel: '天铁集团',
+    pickupTime: '2026-11-16', pickupPlan: '4000', customsNode: '2万吨报关',
+  });
   assert.equal(order.customers.length, 1);
   assert.ok(/^cust_/.test(order.customers[0].id));
   assert.equal(order.customers[0].name, '天铁集团'); // 末端节点优先钢厂
@@ -486,10 +467,11 @@ test('buildOrder：水尺数不再采集（AC-O04 界面与存储均无 draftMar
   assert.equal('draftMark' in order, false);
 });
 
-test('buildOrder：智能方案快照写入 smartPlan', () => {
+test('buildOrder：智能方案快照写入 smartPlan（单一数据源 channels）', () => {
   const order = D.buildOrder(okPayload(), SUBJECT_OK);
   assert.equal(order.smartPlan.triggered, true);
-  assert.equal(order.smartPlan.plans.length, 1);
+  assert.equal(order.smartPlan.plans, undefined);
+  assert.ok(Array.isArray(order.smartPlan.channels));
   assert.equal(order.smartPlan.computed_at, '2026-11-13 10:00:00');
   const order2 = D.buildOrder(okPayload({ plans: null }), SUBJECT_OK);
   assert.equal(order2.smartPlan.triggered, false);
@@ -517,28 +499,32 @@ test('buildPortPrefill：港口名/码头首项预填，拥堵度默认正常', 
   assert.equal(D.buildPortPrefill(order2).wharf, '');
 });
 
-test('buildCapacityPrefills：按智能方案生成 3 行，数值留 0 人工确认', () => {
-  const plansRes = D.computeSmartPlans({ tonnage: '70000', port: '黄骅港', destination: DEST_YARD });
+test('buildCapacityFromChannels：仅按已勾选通道生成实价运力行（携 chanId 防重复）', () => {
   const order = D.buildOrder(okPayload({ destination: DEST_YARD }), SUBJECT_OK);
   order.id = 'HZ202611130002';
-  const rows = D.buildCapacityPrefills(order, plansRes, () => 'cap_test');
-  assert.equal(rows.length, 3);
-  assert.deepEqual(rows.map(r => r.channelType), ['road', 'rail_transit', 'rail_direct']);
-  rows.forEach(r => {
-    assert.equal(r.orderId, 'HZ202611130002');
-    assert.equal(r.origin, '黄骅港');
-    assert.equal(r.destination, '河北陆港保税物流中心（保税堆场）');
-    assert.equal(r.idleCapacity, 0);
-    assert.equal(r.plannedQty, 0);
-    assert.equal(r.price, 0);
-    assert.equal(r.leadTime, 0);
-    assert.equal(r.carrier, '');
-  });
-  // 公铁联运行携带中转站点
-  assert.equal(rows[1].transfer, '武安站');
-  // 未触发时返回空数组（不预填）
-  const rows2 = D.buildCapacityPrefills(order, { triggered: false, plans: [] });
-  assert.deepEqual(rows2, []);
+  const rows = D.buildCapacityFromChannels(order, () => 'cap_test');
+  assert.equal(rows.length, 1); // 仅勾选的 chan-road_direct 一行
+  const r = rows[0];
+  assert.equal(r.orderId, 'HZ202611130002');
+  assert.equal(r.chanId, 'chan-road_direct');
+  assert.equal(r.channelType, 'road');
+  assert.equal(r.origin, '黄骅港');
+  assert.equal(r.destination, '河北陆港保税物流中心（保税堆场）');
+  assert.equal(r.idleCapacity, 2500);
+  assert.equal(r.plannedQty, 70000);
+  assert.equal(r.price, 80.56);   // 实价随组合带入，不再留 0
+  assert.equal(r.leadTime, 28);
+  assert.equal(r.carrier, '万合集团');
+
+  // 无勾选时回退成本最优精确计价组合
+  const order2 = D.buildOrder(okPayload({ plans: { triggered: true, channels: okPayload().plans.channels, selectedChannelIds: [] } }), SUBJECT_OK);
+  const rows2 = D.buildCapacityFromChannels(order2, () => 'cap_test2');
+  assert.equal(rows2.length, 1);
+  assert.equal(rows2[0].price, 80.56);
+
+  // 无任何组合时返回空数组（不生成空行）
+  const order3 = D.buildOrder(okPayload({ plans: null }), SUBJECT_OK);
+  assert.deepEqual(D.buildCapacityFromChannels(order3), []);
 });
 
 test('buildVesselInfoPatch：航次 vessel_info 9 项与船舶静态板块一致（F5④/AC-O09）', () => {
