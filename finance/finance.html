@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>财务管理 - 泓泽宜通 HongZe-SCMS</title>
+  <!-- 公共样式模板：全局变量 / 布局 / 导航 / 卡片 -->
+  <link rel="stylesheet" href="/css/common.css" />
+  <!-- 业务板块样式：台账 / 概览条 / 抽屉表单等通用组件 -->
+  <link rel="stylesheet" href="/business/business.css" />
+  <!-- 财务管理模块独立样式：页签 / KPI 条 / 表格微调 -->
+  <link rel="stylesheet" href="finance.css" />
+  <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面 -->
+  <script src="/common/auth-guard.js"></script>
+</head>
+<body class="lock-view">
+  <div class="layout">
+    <!-- 左侧公共导航栏 -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-name">泓泽宜通</div>
+        <div class="brand-sub">HongZe-SCMS</div>
+      </div>
+      <!-- 由 common/fetch.js 动态加载 common/navbar.html -->
+      <div id="navbar"></div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="main">
+      <section class="ledger">
+        <!-- 页面标题 + 页头动作 -->
+        <div class="ledger-header">
+          <div>
+            <div class="page-title">财务管理</div>
+            <div class="page-desc" id="pageDesc">应收 / 应付结算、发票与资金收付全流程管理</div>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-ghost" id="exportBtn" type="button">导出 Excel</button>
+            <!-- 发票页专用：上传电子发票并关联订单（其他页签隐藏） -->
+            <button class="btn btn-ghost" id="uploadBtn" type="button" hidden>上传发票</button>
+            <button class="btn btn-primary" id="primaryBtn" type="button">登记收款</button>
+          </div>
+        </div>
+
+        <!-- 四个页签（应收 / 应付 / 发票 / 收付款对账） -->
+        <div class="fin-tabs" id="finTabs" role="tablist">
+          <button class="fin-tab active" type="button" data-tab="receivable" role="tab">
+            应收结算<i class="fin-tab-count" data-count="receivable">0</i>
+          </button>
+          <button class="fin-tab" type="button" data-tab="payable" role="tab">
+            应付结算<i class="fin-tab-count" data-count="payable">0</i>
+          </button>
+          <button class="fin-tab" type="button" data-tab="invoice" role="tab">
+            发票管理<i class="fin-tab-count" data-count="invoice">0</i>
+          </button>
+          <button class="fin-tab" type="button" data-tab="payment" role="tab">
+            收付款与对账<i class="fin-tab-count" data-count="payment">0</i>
+          </button>
+        </div>
+
+        <!-- 内容滚动区：页头与页签固定，仅此区域上下滚动 -->
+        <div class="main-scroll">
+          <!-- KPI 汇总条：随页签切换重绘 -->
+          <div class="fin-kpis" id="finKpis"></div>
+
+          <!-- 台账列表 -->
+          <div class="ledger-card">
+            <div class="ledger-banner">
+              <span class="banner-title" id="bannerTitle">应收结算台账</span>
+              <span class="banner-stat" id="bannerStat">共 <em>0</em> 笔</span>
+            </div>
+
+            <!-- 轻检索工具条：字段随页签重绘，输入即筛 -->
+            <form class="table-toolbar" id="searchForm" autocomplete="off"></form>
+
+            <div class="table-wrap">
+              <table class="ledger-table fin-table" id="finTable">
+                <thead><tr></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+
+            <!-- 分页控制 -->
+            <div class="pager">
+              <div class="pager-left">
+                <select class="pager-size" id="pageSize">
+                  <option value="10" selected>10 条/页</option>
+                  <option value="20">20 条/页</option>
+                  <option value="50">50 条/页</option>
+                </select>
+                <span class="pager-total">共 <b id="pagerTotal">0</b> 条记录</span>
+              </div>
+              <div class="pager-right">
+                <button type="button" class="pager-btn" id="pgFirst">首页</button>
+                <button type="button" class="pager-btn" id="pgPrev">上一页</button>
+                <span class="pager-info">
+                  第 <input class="pager-input" type="number" id="pgInput" min="1" value="1" />
+                  / <span id="pgPages">1</span> 页
+                </span>
+                <button type="button" class="pager-btn" id="pgNext">下一页</button>
+                <button type="button" class="pager-btn" id="pgLast">末页</button>
+              </div>
+            </div>
+          </div>
+        </div><!-- /.main-scroll -->
+      </section>
+    </main>
+  </div>
+
+  <!-- 详情 / 登记 / 新增发票抽屉（内容动态渲染） -->
+  <div class="drawer-mask" id="drawerMask" hidden>
+    <aside class="drawer">
+      <div class="drawer-header">
+        <span class="drawer-title" id="drawerTitle">详情</span>
+        <button class="drawer-close" id="drawerClose" type="button" aria-label="关闭">&times;</button>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+    </aside>
+  </div>
+
+  <!-- 导出 Excel 依赖库（本地离线） -->
+  <script src="/contracts/vendor/xlsx.full.min.js"></script>
+
+  <!-- 公共导航栏加载脚本 -->
+  <script src="/common/fetch.js"></script>
+  <!-- 公共接口工具（仅用其 toast 提示能力） -->
+  <script src="/common/hz-api.js"></script>
+  <!-- 财务管理数据层：localStorage 演示数据 + 金额派生 -->
+  <script src="finance-data.js?v=20261218a"></script>
+  <!-- 模块脚本 -->
+  <script src="finance.js?v=20261218a"></script>
+</body>
+</html>

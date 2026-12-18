@@ -19,22 +19,23 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 /* ===== 全屏背景画（海运 + 铁路 + 公路联运）===== */
+/* 图片与蒙层合并到一个固定定位的伪元素里铺满视口：
+   不再依赖 body 的 background-attachment: fixed（页面可滚动时会露底） */
 body.auth-bg {
   background-color: #0B1B33;
-  background-image: url('/assets/login-bg.jpg');
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-  background-attachment: fixed;
 }
 
-/* 深色蒙层：压暗画面，保证白色卡片与底部文案的对比度 */
 body.auth-bg::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: 0;
-  background: linear-gradient(160deg, rgba(8, 26, 52, 0.5) 0%, rgba(8, 26, 52, 0.22) 45%, rgba(8, 26, 52, 0.48) 100%);
+  background-image:
+    linear-gradient(160deg, rgba(8, 26, 52, 0.5) 0%, rgba(8, 26, 52, 0.22) 45%, rgba(8, 26, 52, 0.48) 100%),
+    url('/assets/login-bg.jpg');
+  background-size: cover, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
 }
 
 body.auth-bg .auth-card,
