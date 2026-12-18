@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/css/common.css" />
   <!-- 模块独立样式：仅本模块生效 -->
   <link rel="stylesheet" href="transport.css?v=20261208e" />
+  <!-- 客户端物流流程可视化样式（大宗物流运输流程：公路/铁路双链路三段卡片流） -->
+  <link rel="stylesheet" href="tracking-view.css?v=20261216f" />
   <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（后端 /api/* 另有会话校验） -->
   <script src="/common/auth-guard.js"></script>
 </head>
@@ -25,7 +27,7 @@
 
     <!-- 主内容区：本模块独立设计 -->
     <main class="main">
-      <!-- 模块头图：标题 + 人工维护状态 -->
+      <!-- 模块头图：标题 + 人工维护状态（运营端专属；客户端由 transport.js 隐藏） -->
       <section class="module-hero">
         <div class="hero-text">
           <div class="hero-title">运输调度管理</div>
@@ -44,7 +46,7 @@
       <!-- 订单车次统计：按订单号联动 KPI 与通道卡 -->
       <section class="panel">
         <div class="panel-header">
-          <div class="panel-title">订单车次统计</div>
+          <div class="panel-title" id="os-title">订单车次统计</div>
         </div>
         <div class="order-search">
           <input id="os-input" class="order-input" list="os-suggestions" placeholder="输入订单号回车，总览与通道卡将仅显示该订单车次" />
@@ -54,13 +56,45 @@
         </div>
       </section>
 
-      <!-- 车次总览 KPI：总数 + 三种运输方式 -->
+      <!-- 车次总览 KPI：总数 + 三种运输方式（运营端视角；客户端由下方流程可视化替代） -->
       <section class="kpi-grid" id="kpi-grid"></section>
+
+      <!-- 客户端物流流程可视化（大宗物流运输流程）：KPI 区块在客户端视角的替代区块，
+           由 transport.js 按 window.HZAuth 角色切换显隐并渲染 -->
+      <section class="tv-flow" id="tv-flow" hidden>
+        <header class="tv-head">
+          <span class="tv-head-line"></span>
+          <h1 class="tv-title">物流运输跟踪</h1>
+          <span class="tv-head-line"></span>
+        </header>
+
+        <!-- 顶部统计条：总运量 / 公路运量 / 铁路运量 / 在途批次 / 入库完成率 -->
+        <div class="tv-stats" id="tv-stats"></div>
+
+        <!-- 公路运输：汽车出港 → 汽车在途 → 汽车入库 -->
+        <section class="tv-chain">
+          <div class="tv-chain-head">
+            <span class="tv-chain-tag"><span class="tv-vehicle-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="1.5" y="7" width="12" height="8" rx="1"/><path d="M13.5 10h4l3 3v2h-7z"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/><path d="M7.8 17.5h7.4"/></svg></span>公路运输</span>
+          </div>
+          <div class="tv-chain-body" id="road-chains"></div>
+        </section>
+
+        <!-- 铁路运输：一订单一批次，卡片展示该订单铁路合计 -->
+        <section class="tv-chain">
+          <div class="tv-chain-head">
+            <span class="tv-chain-tag"><span class="tv-vehicle-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="3" width="14" height="13" rx="2.5"/><path d="M5 9.5h14"/><path d="M9 13h.01M15 13h.01"/><path d="M8.5 16 6.5 20M15.5 16l2 4"/><path d="M7 21h10"/></svg></span>铁路运输</span>
+          </div>
+          <div class="tv-chain-body" id="rail-chains"></div>
+        </section>
+
+        <!-- 底部全程可视化汇总条 -->
+        <section class="tv-summary" id="tv-summary"></section>
+      </section>
 
       <!-- 车次实时进度列表 -->
       <section class="panel">
         <div class="panel-header">
-          <div class="panel-title">车次实时进度</div>
+          <div class="panel-title" id="trip-title">车次实时进度</div>
           <div class="filter-tabs" id="filter-tabs">
             <button class="tab active" data-mode="all">全部</button>
             <button class="tab" data-mode="rail">铁路直达</button>
@@ -93,6 +127,6 @@
   <!-- 共享数据层（车次数据与信息录入页共享） -->
   <script src="trips-store.js?v=20261215a"></script>
   <!-- 模块脚本（与车次实时进度独立页共享） -->
-  <script src="transport.js?v=20261215a"></script>
+  <script src="transport.js?v=20261216h"></script>
 </body>
 </html>

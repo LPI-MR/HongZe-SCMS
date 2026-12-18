@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>企业信息 - 泓泽宜通 HongZe-SCMS</title>
+  <!-- 公共样式模板：全局变量 / 布局 / 导航，保证各模块风格统一 -->
+  <link rel="stylesheet" href="css/common.css" />
+  <!-- 企业信息页样式：资料卡片 / 字段栅格 -->
+  <link rel="stylesheet" href="css/profile.css" />
+  <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（客户端白名单含本页） -->
+  <script src="/common/auth-guard.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <!-- 左侧导航栏 -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-name">泓泽宜通</div>
+        <div class="brand-sub">HongZe-SCMS</div>
+      </div>
+      <!-- 一级导航（由 common/fetch.js 动态加载 common/navbar.html） -->
+      <div id="navbar"></div>
+    </aside>
+
+    <main class="main">
+      <div class="profile-wrap">
+        <!-- 顶部渐变横幅：企业身份主卡 -->
+        <section class="profile-hero">
+          <div class="profile-hero-main">
+            <div class="profile-avatar" id="pf-avatar">企</div>
+            <div class="profile-hero-text">
+              <div class="profile-name" id="pf-org">加载中…</div>
+              <div class="profile-sub"><span class="profile-badge" id="pf-role-sub">客户端 · 企业用户</span></div>
+            </div>
+          </div>
+          <div class="profile-hero-meta">
+            <div class="profile-meta-item">
+              <span class="profile-meta-label">最后登录</span>
+              <span class="profile-meta-value" id="pf-last-login">—</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="profile-tip" id="profile-tip">正在获取登录会话…</div>
+
+        <div class="profile-body" id="profile-body" style="display: none;">
+          <!-- 企业资料：主体注册信息 -->
+          <section class="profile-card">
+            <div class="profile-card-head">
+              <span class="profile-card-bar"></span>
+              <span class="profile-card-title">企业资料</span>
+              <span class="profile-card-desc">来自注册资料，只读</span>
+            </div>
+            <div class="profile-grid cols-2">
+              <div class="profile-field">
+                <div class="profile-label">企业名称</div>
+                <div class="profile-value" id="pf-org-name">—</div>
+              </div>
+              <div class="profile-field">
+                <div class="profile-label">统一社会信用代码</div>
+                <div class="profile-value mono" id="pf-credit">—</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="profile-card">
+            <div class="profile-card-head">
+              <span class="profile-card-bar"></span>
+              <span class="profile-card-title">联系方式</span>
+              <span class="profile-card-desc">业务对接与系统通知</span>
+            </div>
+            <div class="profile-grid cols-2">
+              <div class="profile-field">
+                <div class="profile-label">联系人</div>
+                <div class="profile-value" id="pf-contact">—</div>
+              </div>
+              <div class="profile-field">
+                <div class="profile-label">联系电话</div>
+                <div class="profile-value mono" id="pf-phone">—</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="profile-card">
+            <div class="profile-card-head">
+              <span class="profile-card-bar"></span>
+              <span class="profile-card-title">账号信息</span>
+              <span class="profile-card-desc">登录凭据与账号属性</span>
+            </div>
+            <div class="profile-grid cols-3">
+              <div class="profile-field">
+                <div class="profile-label">企业账号</div>
+                <div class="profile-value mono" id="pf-username">—</div>
+              </div>
+              <div class="profile-field">
+                <div class="profile-label">账号类型</div>
+                <div class="profile-value" id="pf-role">—</div>
+              </div>
+              <div class="profile-field profile-field-wide">
+                <div class="profile-label">备注</div>
+                <div class="profile-value">信息来自注册资料，如需修改请联系平台管理员</div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- 公共导航栏加载脚本（含角色菜单裁剪 / 侧栏用户卡片） -->
+  <script src="common/fetch.js"></script>
+  <!-- 企业信息渲染：读取登录会话中的注册资料（只读） -->
+  <script>
+    (function () {
+      function render() {
+        var u = window.HZAuth && window.HZAuth.user;
+        if (!u) return;
+        var set = function (id, v) {
+          var el = document.getElementById(id);
+          if (el) el.textContent = v || '—';
+        };
+        var isOps = u.role === 'ops';
+        set('pf-org', u.orgName || u.displayName || u.username);
+        set('pf-role-sub', isOps ? '运营端 · 平台管理员' : '客户端 · 企业用户');
+        set('pf-username', u.username);
+        set('pf-role', isOps ? '运营端 · 平台管理员' : '客户端 · 企业用户');
+        set('pf-org-name', u.orgName);
+        set('pf-credit', u.creditCode);
+        set('pf-contact', u.contact || u.displayName);
+        set('pf-phone', u.phone);
+        var ll = document.getElementById('pf-last-login');
+        if (ll) {
+          if (u.lastLoginAt) {
+            var d = new Date(u.lastLoginAt);
+            ll.textContent = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' +
+              String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' +
+              String(d.getMinutes()).padStart(2, '0');
+          } else {
+            ll.textContent = '—';
+          }
+        }
+        var avatar = document.getElementById('pf-avatar');
+        if (avatar && (u.orgName || u.displayName)) {
+          avatar.textContent = (u.orgName || u.displayName).charAt(0).toUpperCase();
+        }
+        document.getElementById('profile-body').style.display = '';
+        document.getElementById('profile-tip').style.display = 'none';
+      }
+      document.addEventListener('hz:auth-ready', render);
+      if (window.HZAuth && window.HZAuth.user) render();
+    })();
+  </script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
@@ -106,15 +106,13 @@
                   <th class="col-check"><input type="checkbox" id="checkAll" title="全选" /></th>
                   <th class="col-index">序号</th>
                   <th>订单编号</th>
-                  <th>合同编号</th>
-                  <th>客户</th>
                   <th>货物</th>
                   <th class="col-num">货量（吨）</th>
                   <th class="col-num">订单金额（元）</th>
                   <th>矿山</th>
                   <th>关联航次</th>
                   <th>状态</th>
-                  <th class="col-date">签订日期</th>
+                  <th class="col-date">订单创建日期</th>
                   <th class="col-detail">详情</th>
                   <th class="col-action">操作</th>
                 </tr>
@@ -179,10 +177,24 @@
   <!-- 业务共享数据层：订单 / 结算 / 流转日志读写 -->
   <script src="business-data.js?v=20261115a"></script>
   <!-- 履约流程数据层：订单管理流程页 / 订单台账共用（flowOrders 九表资源） -->
-  <script src="flow/flow-data.js?v=20261115a"></script>
+  <script src="flow/flow-data.js?v=20261216a"></script>
   <!-- 模块脚本 -->
-  <script src="orders.js?v=20261115c"></script>
+  <script src="orders.js?v=20261216b"></script>
   <!-- 全链路层脚本：管线过滤条 + 创建阶段订单合并注入（R4） -->
-  <script src="orders-flow.js?v=20261115d"></script>
+  <script src="orders-flow.js?v=20261216a"></script>
+  <!-- 客户端视角裁剪：隐藏履约过滤条与订单总额总览（运营端保留） -->
+  <script>
+    (function () {
+      function applyClientView() {
+        var u = window.HZAuth && window.HZAuth.user;
+        if (!u || u.role === 'ops') return;
+        document.querySelectorAll('#flowNav, .biz-overview').forEach(function (el) {
+          el.style.display = 'none';
+        });
+      }
+      document.addEventListener('hz:auth-ready', applyClientView);
+      if (window.HZAuth && window.HZAuth.user) applyClientView();
+    })();
+  </script>
 </body>
 </html>

@@ -168,18 +168,17 @@
       tr.dataset.amount = amount || 0;
       // 检索文本：与台账行同口径（可见业务列，原始数值可搜，不含按钮文案 / 内部属性）
       tr.dataset.search = [
-        o.id, o.trader || '', o.cargoName || '',
+        o.id, o.cargoName || '',
         qty || '', amount || '', o.mine || '',
         v ? (v.voyage_code || '') : '', pill, tr.dataset.date
       ].join(' ');
 
-      // col-check 留空：流程行不参与勾选与批量导出（导出仅覆盖台账订单）
+      // 勾选列与台账行一致；编辑/删除复用 row-act 原样式，
+      // 以 data-flow-edit / data-flow-del 区分事件归属（orders.js 委托层据此跳过）
       tr.innerHTML =
-        '<td class="col-check"></td>' +
+        '<td class="col-check"><input type="checkbox" class="row-check" title="选择该订单" /></td>' +
         '<td class="col-index"></td>' +
         '<td class="mono-code"><a class="flow-detail-link" href="' + detailHref + '" target="_blank" rel="noopener">' + data.esc(o.id) + '</a></td>' +
-        '<td>—</td>' +
-        '<td>' + data.esc(o.trader || '—') + '</td>' +
         '<td>' + data.esc(o.cargoName || '—') + '</td>' +
         '<td class="col-num">' + data.fmtNum(qty) + '</td>' +
         '<td class="col-num">' + (amount > 0 ? fmtAmountCN(amount) : '—') + '</td>' +
@@ -187,12 +186,14 @@
         '<td>' + data.esc(v ? (v.voyage_code || '—') : '—') + '</td>' +
         '<td><span class="fv-badge" style="color:' + meta.color + ';background:' + meta.bg + '">' + data.esc(meta.label) + '</span>' + stageDotsByState(state) + '</td>' +
         '<td class="col-date">' + data.esc(data.fmtDateShort(o.createdAt)) + '</td>' +
-        '<td class="col-detail"><a class="flow-detail-link" href="' + detailHref + '" target="_blank" rel="noopener">流程详情</a></td>' +
+        '<td class="col-detail"><a class="flow-detail-link" href="' + detailHref + '" target="_blank" rel="noopener">详情</a></td>' +
         '<td class="col-action"><div class="cell-actions">' +
-          '<button type="button" class="flow-del" data-flow-del="' + data.esc(o.id) + '">删除</button>' +
+          '<button type="button" class="row-act edit" data-flow-edit="' + data.esc(o.id) + '">修改</button>' +
+          '<button type="button" class="row-act del" data-flow-del="' + data.esc(o.id) + '">删除</button>' +
         '</div></td>';
 
-      tbody.appendChild(tr);
+      // 创建阶段订单即最新订单：插入表头侧，保证「新创建的在最上面」
+      tbody.insertBefore(tr, tbody.firstChild);
     });
   }
 
@@ -247,12 +248,20 @@
 
   /* ==================== 流程行删除 ==================== */
 
-  // 类名 flow-del（区别于 orders.js 委托的 .row-act.del），经 HZLedgerRefresh 全量重渲
+  // 以 data-flow-del 属性定位（orders.js 委托层对带 flow data 属性的行提前跳过），
+  // 删除经 HZLedgerRefresh 全量重渲
   function initFlowRowActions() {
     const tbody = document.querySelector('.ledger-table tbody');
     if (!tbody) return;
     tbody.addEventListener('click', async e => {
-      const btn = e.target.closest('.flow-del');
+      // 修改：进入流程详情页编辑（以 data-flow-edit 定位，样式类与台账 row-act 统一）
+      const editBtn = e.target.closest('[data-flow-edit]');
+      if (editBtn) {
+        const id = editBtn.dataset.flowEdit;
+        if (id) window.open('flow/order-detail.html?id=' + encodeURIComponent(id), '_blank', 'noopener');
+        return;
+      }
+      const btn = e.target.closest('[data-flow-del]');
       if (!btn) return;
       const id = btn.dataset.flowDel;
       if (!id) return;

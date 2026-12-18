@@ -59,7 +59,7 @@
     custDiff: $('cust-diff'), sumCust: $('sum-cust'), btnAddCust: $('btn-add-cust'),
     wharfChips: $('wharf-chips'), wharfHint: $('wharf-hint'),
     vessel: $('f-vessel'),
-    pickupTime: $('f-pickupTime'), pickupPlan: $('f-pickupPlan'), customsNode: $('f-customsNode'),
+    pickupTime: $('f-pickupTime'),
     destStations: $('dest-stations'), destYards: $('dest-yards'), destSteels: $('dest-steels'),
     destPath: $('dest-path'), destClear: $('dest-clear'),
     planStatus: $('plan-status'), planFail: $('plan-fail'),
@@ -77,7 +77,7 @@
     mine: els.mine, category: els.category, cargoName: els.cargoName,
     cargoQuality: els.cargoQuality, tonnage: els.tonnage, price: els.price, port: els.port,
     arrivalAt: els.arrivalAt,
-    pickupTime: els.pickupTime, pickupPlan: els.pickupPlan, customsNode: els.customsNode,
+    pickupTime: els.pickupTime,
   };
 
   /* ==================== 页面状态 ==================== */
@@ -780,7 +780,7 @@
   // 提交全量校验：按 BR-O03 字段顺序定位首个错误并滚动聚焦
   function renderFormErrors(res) {
     ['mine', 'category', 'cargoName', 'cargoQuality', 'tonnage', 'price', 'port',
-      'arrivalAt', 'pickupTime', 'pickupPlan', 'customsNode', 'destination'].forEach(f => {
+      'arrivalAt', 'pickupTime', 'destination'].forEach(f => {
       const msg = res.errors[f] || '';
       if (msg) showHint(f, msg, 'err');
       else if (f !== 'mine' && f !== 'port') clearHint(f);
@@ -832,8 +832,6 @@
         consignee: $('v-consignee').value,
       },
       pickupTime: $('f-pickupTime').value,
-      pickupPlan: els.pickupPlan.value.trim(),
-      customsNode: els.customsNode.value.trim(),
       plans: mergeChannels(state.plansRes, state.channelsRes),
     };
   }
@@ -941,8 +939,6 @@
     if (state.pickerArrival) state.pickerArrival.clear();
     els.vessel.value = '';
     els.pickupTime.value = '';
-    els.pickupPlan.value = '';
-    els.customsNode.value = '';
     state.wharfs = [];
     state.wharfsSyncedFor = null; // 强制重联动，回到「请先选择港口」空态
     syncWharfsToPort();
@@ -1067,10 +1063,8 @@
     const d = existing.destination || {};
     state.dest = { station: d.station || '', yard: d.yard || '', steel: d.steel || '', auto: false };
     renderDest();
-    // 提货三要素（随 destination jsonb 落库，编辑态回填）
+    // 钢厂提货时间（随 destination jsonb 落库，编辑态回填）
     els.pickupTime.value = d.pickupTime || '';
-    els.pickupPlan.value = d.pickupPlan || '';
-    els.customsNode.value = d.customsNode || '';
 
     // 船舶静态信息（9 项）
     const vi = existing.vesselInfo || {};

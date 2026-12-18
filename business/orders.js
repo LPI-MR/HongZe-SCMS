@@ -136,7 +136,7 @@
 
   // ===== 订单检索 =====
   // 数据行约定：tbody 中每条订单为一行，携带 data-* 属性——
-  //   data-id（唯一标识）、data-status、data-date（签订日期 YYYY-MM-DD）、data-amount（订单金额数值）、
+  //   data-id（唯一标识）、data-status、data-date（订单创建日期 YYYY-MM-DD）、data-amount（订单金额数值）、
   //   data-search（关键词检索文本：仅业务字段，不含序号 / 按钮文案 / 内部 id）
   // 空状态行使用 class="empty-row"，不参与过滤
   let applyFilter = null; // 供增删后重新应用检索条件
@@ -351,7 +351,25 @@
   }
 
   // 由订单数据对象构造表格行（序号由 renderPage 按检索分页后的可见顺序连续编号）
-  // 操作列：流转 / 编辑 / 终止 / 删除（已终止订单仅保留编辑 / 删除）
+  // 订单创建日期（YYYY-MM-DD）：优先 created_at，缺失回退签订日期
+  function createdDate(o) {
+    const c = o && o.created_at;
+    if (c) {
+      const d = new Date(typeof c === 'number' ? c : String(c));
+      if (!isNaN(d.getTime())) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      }
+    }
+    return (o && o.sign_date) || '—';
+  }
+
+  // 客户端视角：操作列精简（隐藏 流转 / 终止）、「编辑」改「修改」
+  function isClientRole() {
+    const u = window.HZAuth && window.HZAuth.user;
+    return !!(u && u.role !== 'ops');
+  }
+
+  // 操作列：流转 / 编辑 / 终止 / 删除（已终止订单仅保留编辑 / 删除；客户端精简为 修改 / 删除）
   function renderRow(o) {
     const tr = document.createElement('tr');
     tr.dataset.id = o.id;
@@ -360,34 +378,33 @@
     tr.dataset.cargo = o.cargo_name;
     tr.dataset.mine = o.mine_name;
     tr.dataset.status = o.status;
-    tr.dataset.date = o.sign_date || '';
+    tr.dataset.date = createdDate(o);
     tr.dataset.amount = o.amount || 0;
     // 检索文本：与表格可见业务列同口径，原始数值（货量 / 金额）可按未格式化数字搜到
     tr.dataset.search = [
-      o.order_code, o.contract_code || '', o.customer || '', o.cargo_name || '',
+      o.order_code, o.cargo_name || '',
       o.cargo_qty == null ? '' : o.cargo_qty, o.amount == null ? '' : o.amount,
-      o.mine_name || '', voyageText(o), o.status, o.sign_date || ''
+      o.mine_name || '', voyageText(o), o.status, createdDate(o)
     ].join(' ');
 
     const open = o.status !== biz.ORDER_TERMINAL;
+    const client = isClientRole();
     const cells = [
       '<td class="col-check"><input type="checkbox" class="row-check" title="选择该订单" /></td>',
       '<td class="col-index"></td>',
       '<td class="mono-code">' + esc(o.order_code) + '</td>',
-      '<td>' + esc(o.contract_code || '—') + '</td>',
-      '<td>' + esc(o.customer) + '</td>',
       '<td>' + esc(o.cargo_name || '—') + '</td>',
       '<td class="col-num">' + fmtQty(o.cargo_qty) + '</td>',
       '<td class="col-num">' + fmtAmount(o.amount) + '</td>',
       '<td>' + esc(o.mine_name || '—') + '</td>',
       '<td>' + esc(voyageText(o) || '—') + '</td>',
       '<td>' + statusTag(o.status) + stageDots(o.status) + '</td>',
-      '<td class="col-date">' + esc(o.sign_date || '—') + '</td>',
+      '<td class="col-date">' + esc(createdDate(o)) + '</td>',
       '<td class="col-detail"><a class="detail-link" href="javascript:void(0)">详情</a></td>',
       '<td class="col-action"><div class="cell-actions">' +
-        (open ? '<button class="row-act advance" type="button">流转</button>' : '') +
-        '<button class="row-act edit" type="button">编辑</button>' +
-        (open ? '<button class="row-act terminal" type="button">终止</button>' : '') +
+        (open && !client ? '<button class="row-act advance" type="button">流转</button>' : '') +
+        '<button class="row-act edit" type="button">' + (client ? '修改' : '编辑') + '</button>' +
+        (open && !client ? '<button class="row-act terminal" type="button">终止</button>' : '') +
         '<button class="row-act del" type="button">删除</button>' +
       '</div></td>'
     ];
@@ -398,7 +415,14 @@
   // 按当前数据全量重建表格（新增/删除/编辑保存/流转后统一走这里）
   function renderAll() {
     tbody.querySelectorAll('tr:not(.empty-row)').forEach(row => row.remove());
-    orders.forEach(o => tbody.appendChild(renderRow(o)));
+    // 序号按创建时间倒序：新创建的订单排最上面（缺失创建时间的按 0 兜底沉底）
+    const ts = o => {
+      const c = o && o.created_at;
+      if (!c) return 0;
+      const d = new Date(typeof c === 'number' ? c : String(c));
+      return isNaN(d.getTime()) ? 0 : d.getTime();
+    };
+    orders.slice().sort((a, b) => ts(b) - ts(a)).forEach(o => tbody.appendChild(renderRow(o)));
     // R4：合并视图——追加业务工作流创建阶段订单（orders-flow.js 提供，台账核心逻辑不变）
     if (window.HZFlowMerge && typeof window.HZFlowMerge.appendRows === 'function') {
       window.HZFlowMerge.appendRows(tbody);
@@ -893,6 +917,8 @@
   // ===== 表格操作：详情 / 流转 / 编辑 / 终止 / 删除（事件委托） =====
   function initTableActions() {
     tbody.addEventListener('click', e => {
+      // 流程行按钮（带 data-flow-edit / data-flow-del）由 orders-flow.js 接管，此处跳过
+      if (e.target.closest('[data-flow-edit],[data-flow-del]')) return;
       const row = e.target.closest('tr[data-id]');
       if (!row) return;
       const id = row.dataset.id;
@@ -1060,5 +1086,10 @@
     bindPager();
     renderAll(); // 启动时从 DB 恢复订单数据
   }
+  // 角色就绪后重渲染：启动时若先于登录会话渲染，客户端视角在此补充生效
+  document.addEventListener('hz:auth-ready', () => {
+    try { renderAll(); } catch (e) { /* 初始化未完成时忽略，boot 会再渲染 */ }
+  });
+
   boot().catch(err => console.error('订单台账初始化失败：', err));
 })();
