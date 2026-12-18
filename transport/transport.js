@@ -82,7 +82,6 @@
 
   const els = {
     kpi: document.getElementById('kpi-grid'),
-    channel: document.getElementById('channel-grid'),
     list: document.getElementById('trip-list'),
     lastUpdate: document.getElementById('last-update'),
     orderInput: document.getElementById('order-input'),
@@ -181,6 +180,7 @@
   });
 
   // ===== 渲染：通道模式节点分布（各节点当前车次数，直观展示"到达哪一步"；仅调度看板）=====
+  // 调度看板已移除通道卡区块：els.channel 为空时本函数不渲染（保留供 KPI 联动调用）
   function renderChannels() {
     if (!els.channel) return;
     const trips = visibleTrips();
@@ -312,16 +312,22 @@
       <button type="button" class="order-bar-clear">清除查询</button>`;
   }
 
-  // 订单号输入建议（现有车次的全部关联订单）
+  // 订单号输入建议：直读业务订单台账全部订单（含尚未发运车次的订单）
+  // 台账不可用时降级为「现有车次的关联订单」
   function renderOrderSuggestions() {
     if (!els.orderSuggestions) return;
-    const ids = [...new Set(state.trips.map(t => (t.orderId || '').trim()).filter(Boolean))];
+    let ids = [];
+    try {
+      ids = (store.ledgerOrderOptions() || []).map(o => o.code).filter(Boolean);
+    } catch (e) { /* 降级 */ }
+    if (!ids.length) {
+      ids = [...new Set(state.trips.map(t => (t.orderId || '').trim()).filter(Boolean))];
+    }
     els.orderSuggestions.innerHTML = ids.map(id => `<option value="${esc(id)}"></option>`).join('');
   }
 
   function renderAll() {
     renderKpi();
-    renderChannels();
     renderOrderSuggestions();
     renderOrderStatSuggestions();
     renderList();

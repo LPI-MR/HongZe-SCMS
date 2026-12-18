@@ -1304,3 +1304,33 @@ a.portal-feature {
   color: var(--gray-700);
   word-break: break-all;
 }
+
+/* ===== 跨页面切换平滑过渡（View Transitions）===== */
+/* Chrome 126+：菜单跳转时旧页淡出、新页淡入，替代整页白闪 */
+@view-transition {
+  navigation: auto;
+}
+::view-transition-old(root) {
+  animation: hz-vt-out 120ms ease-out both;
+}
+::view-transition-new(root) {
+  animation: hz-vt-in 180ms ease-in both;
+}
+@keyframes hz-vt-out {
+  to { opacity: 0; }
+}
+@keyframes hz-vt-in {
+  from { opacity: 0; }
+}
+/* 兜底：html 先行着色消除跳转白屏；不支持 VT 的环境 body 轻淡入 */
+html {
+  background: var(--gray-200);
+}
+@supports not (view-transition-name: root) {
+  body {
+    animation: hz-page-in 160ms ease-out;
+  }
+  @keyframes hz-page-in {
+    from { opacity: 0; }
+  }
+}

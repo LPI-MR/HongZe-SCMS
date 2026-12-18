@@ -6,11 +6,18 @@
    成功浮层 / 只读输入态。
    ============================================================ */
 
-/* ===== 只读输入态（自然信息 / 品类自动带出）===== */
+/* ===== 只读输入态（基础信息 / 品类自动带出）===== */
 .page-order-new .field-input[readonly] {
   background: var(--gray-200);
   color: var(--gray-600);
   cursor: default;
+}
+
+/* 时间触发器（到港/发运）：readonly 仅为阻止手输，视觉保持白框可点击 */
+.page-order-new .field-input.dt-trigger[readonly] {
+  background: #fff;
+  color: var(--gray-800);
+  cursor: pointer;
 }
 
 /* ===== 登录主体提示条（降级提示 / E1 阻断）===== */
@@ -370,6 +377,179 @@
   background: var(--assist-bg-red);
   font-size: 13px;
   color: var(--color-danger);
+}
+
+/* ===== F4 扩展：智能通道组合推荐（模块价格数据拼装 + 全链路成本排序）===== */
+.channel-block {
+  margin-top: var(--space-md);
+}
+
+.channel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-sm);
+}
+
+.channel-head-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gray-800);
+}
+
+.channel-head-note {
+  font-size: 12px;
+  color: var(--gray-500);
+}
+
+.channel-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.channel-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--gray-300);
+  border-radius: var(--radius-lg);
+  background: var(--gray-100);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.channel-card:hover {
+  border-color: var(--color-primary);
+  background: var(--gray-200);
+}
+
+.channel-card.selected {
+  border-color: var(--color-primary);
+  background: var(--gray-200);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
+.channel-check {
+  margin-top: 3px;
+  flex: none;
+}
+
+.channel-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.channel-line1 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.channel-rank {
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  line-height: 20px;
+  border-radius: var(--radius-sm);
+  background: var(--gray-300);
+  color: var(--gray-700);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  padding: 0 4px;
+}
+
+.channel-rank.top {
+  background: var(--assist-bg-green);
+  color: var(--color-success);
+}
+
+.channel-mode {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gray-800);
+}
+
+.channel-cost {
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-primary);
+  white-space: nowrap;
+}
+
+.channel-cost .channel-cost-unit {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--gray-500);
+}
+
+.channel-path {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--gray-600);
+  line-height: 1.6;
+}
+
+.channel-tags {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.channel-tag {
+  padding: 1px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 18px;
+  background: var(--gray-200);
+  color: var(--gray-600);
+}
+
+.channel-tag.src-computed { background: var(--assist-bg-green); color: var(--color-success); }
+.channel-tag.src-port { background: var(--assist-bg-purple); color: var(--color-primary); }
+.channel-tag.src-missing { background: var(--assist-bg-orange); color: var(--color-warning); }
+
+.channel-missing {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--color-warning);
+}
+
+.channel-legs {
+  margin: 6px 0 0;
+  padding: var(--space-sm) 0 0;
+  border-top: 1px dashed var(--gray-300);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.channel-leg {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-md);
+  font-size: 12px;
+  color: var(--gray-600);
+  line-height: 1.6;
+}
+
+.channel-leg-name { color: var(--gray-500); flex: none; }
+.channel-leg-note { color: var(--gray-400); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-leg-price { flex: none; font-variant-numeric: tabular-nums; color: var(--gray-700); }
+.channel-leg-price.miss { color: var(--color-warning); }
+
+.channel-empty {
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--gray-200);
+  font-size: 12px;
+  color: var(--gray-500);
 }
 
 /* ===== 搜索下拉空态（E7）===== */

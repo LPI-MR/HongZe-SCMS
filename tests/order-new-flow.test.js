@@ -85,7 +85,9 @@ async function submitChain(over) {
     price: '800.00',
     port: '黄骅港',
     arrivalAt: '2026-11-13T08:00',
-    departAt: '2026-11-14T09:30',
+    pickupTime: '2026-11-16',
+    pickupPlan: '4000',
+    customsNode: '2万吨报关',
     wharfs: ['矿石码头', '综合码头'],
     vessel: '远盛海 008',
     destination: { station: '武安站', yard: '河北陆港保税物流中心（保税堆场）', steel: '天铁集团' },
@@ -93,7 +95,16 @@ async function submitChain(over) {
       company: '中远海运', scale: '5万吨级', type: '散堆船', route: '青岛—黄骅',
       runTime: '3天', seaPrice: '45元/吨', cycleTime: '7天', shipper: '发货方', consignee: '收货方',
     },
-    plans: D.computeSmartPlans({ tonnage: '70000', port: '黄骅港', destination: { station: '武安站', yard: '河北陆港保税物流中心（保税堆场）' } }),
+    plans: {
+      triggered: true, missing: [], line: '沧港线', computed_at: '2026-11-13 10:00:00',
+      channels: [{
+        id: 'chan-rail_direct', mode: 'rail_direct', channelType: 'rail_direct', label: '铁路直达',
+        path: '黄骅港 → 沧港线铁路直达 → 天铁集团', legs: [], totalCost: 79.1, totalAmount: 5537000,
+        effSource: 'computed', missingLegs: [], carriers: { rail: '沧州沧港铁路有限公司', road: ['万合集团'] },
+        warehouse: null, line: '沧港线', transferStation: '', qty: { qty: 20, unit: '列' },
+      }],
+      selectedChannelIds: ['chan-rail_direct'],
+    },
   }, over || {});
 
   const res = D.validateForm(payload, SUBJECT_OK);
@@ -107,7 +118,7 @@ async function submitChain(over) {
   order.updatedAt = nowIso;
   await data.saveOrder(order);                             // 落库 + 台账/航次联动
   await data.upsertPort(D.buildPortPrefill(order));        // 港口信息预填
-  await data.upsertCapacities(order.id, D.buildCapacityPrefills(order, payload.plans, data.genCapacityId)); // 运力预填
+  await data.upsertCapacities(order.id, D.buildCapacityFromChannels(order, data.genCapacityId)); // 运力预填（按勾选通道）
   return { payload, order, plansRes: payload.plans };
 }
 
@@ -142,23 +153,20 @@ test('提交链路：港口信息预填（TBD-10：港口名/码头首项/拥堵
   assert.equal(port.waitHours, 0);
 });
 
-test('提交链路：运力方案预填 3 行且数值留 0 人工确认（TBD-10）', async () => {
+test('提交链路：运力方案按已勾选通道预填实价行（不再生成空行）', async () => {
   mockHZDB.reset();
   const { order } = await submitChain();
   const rows = data.listCapacities(order.id);
-  assert.equal(rows.length, 3);
-  assert.deepEqual(rows.map(r => r.channelType), ['road', 'rail_transit', 'rail_direct']);
-  rows.forEach(r => {
-    assert.equal(r.orderId, order.id);
-    assert.equal(r.origin, '黄骅港');
-    assert.equal(r.destination, '河北陆港保税物流中心（保税堆场）');
-    assert.equal(r.plannedQty, 0);
-    assert.equal(r.price, 0);
-    assert.equal(r.carrier, '');
-  });
-  assert.equal(rows[1].transfer, '武安站'); // 公铁联运中转站点预填
-  const ids = rows.map(r => r.id);
-  assert.equal(new Set(ids).size, 3, '通道 id 不重复');
+  assert.equal(rows.length, 1); // 仅勾选的 1 条通道组合
+  const r = rows[0];
+  assert.equal(r.orderId, order.id);
+  assert.equal(r.channelType, 'rail_direct');
+  assert.equal(r.chanId, 'chan-rail_direct');
+  assert.equal(r.origin, '黄骅港');
+  assert.equal(r.price, 79.1);          // 实价随组合带入
+  assert.equal(r.plannedQty, 70000);
+  assert.equal(r.leadTime, 20);
+  assert.equal(r.carrier, '沧州沧港铁路有限公司');
 });
 
 /* ==================== 2. 海运航次联动（R1 / AC-O09） ==================== */
@@ -218,7 +226,7 @@ test('海运联动：重复保存幂等更新（E8 防重口径，航次不重�
   assert.equal(voyages.length, 1);
   assert.equal(voyages[0].vessel_info.company, '招商轮船'); // vessel_info 随单更新
   assert.equal(data.listOrders().filter(o => o.id === order.id).length, 1); // 订单 upsert 不重复
-  assert.equal(data.listCapacities(order.id).length, 3); // 运力整体替换不重复
+  assert.equal(data.listCapacities(order.id).length, 1); // 运力整体替换不重复（仅勾选通道）
 });
 
 /* ==================== 3. 台账握手与状态机（FR-03 / F6②） ==================== */
@@ -326,8 +334,8 @@ test('接线：业务总览退役，入口链路改由订单管理/订单台账�
   const srv = read('server.js');
   assert.ok(srv.indexOf('/business/business.html') >= 0 && srv.indexOf('/business/orders.html') >= 0,
     'server.js 含旧地址重定向至订单台账');
-  // 4. 流程页返回触点全部落至订单台账
-  ['order-new.html', 'order-form.html', 'order-plan.html', 'order-port.html', 'order-capacity.html', 'order-detail.html']
+  // 4. 流程页返回触点全部落至订单台账（order-form 已降级为重定向壳，不含返回链接）
+  ['order-new.html', 'order-plan.html', 'order-port.html', 'order-capacity.html', 'order-detail.html']
     .forEach(f => {
       const h = read('business/flow/' + f);
       assert.ok(h.indexOf('href="../orders.html"') >= 0, f + ' 返回链接指向订单台账');
@@ -336,14 +344,17 @@ test('接线：业务总览退役，入口链路改由订单管理/订单台账�
   const dj = read('business/flow/order-detail.js');
   assert.ok(dj.indexOf("location.href = '../orders.html'") >= 0, '删除订单后落至订单台账');
   // 5. 流程页导航高亮「订单管理」一级菜单
-  ['order-form.js', 'order-port.js', 'order-capacity.js', 'order-plan.js', 'order-detail.js']
+  ['order-port.js', 'order-capacity.js', 'order-plan.js', 'order-detail.js']
     .forEach(f => {
       const s = read('business/flow/' + f);
       assert.ok(s.indexOf("NAV_PATH = '订单管理'") >= 0, f + ' 高亮订单管理');
       assert.ok(s.indexOf('业务管理 / 业务总览') < 0, f + ' 无业务总览高亮残留');
     });
-  // 6. 存量草稿兼容：order-form.html 保留（NEXT_ACTION.draft 继续录入不换链）
-  assert.ok(read('business/flow/order-form.html').length > 0, 'order-form.html 保留');
+  // 6. 录入页编辑实现迁移至 order-new?id=（?id= 编辑态）；order-form 保留为
+  //    团队新版基座（PR#33）的完整遗留编辑页，两套编辑路径并存不冲突
+  assert.ok(read('business/flow/order-form.html').indexOf('order-form.js') >= 0,
+    'order-form.html 保留完整遗留编辑页（团队新版基座）');
+  assert.ok(fs.existsSync(path.join(ROOT, 'business/flow/order-form.js')), 'order-form.js 保留');
 });
 
 test('接线：完成方案弹窗与订单详情页提供第四环节「运输方案」入口', () => {
@@ -379,4 +390,8 @@ test('接线：新建订单页脚本装配顺序完整（根绝对路径，默�
   assert.ok(html.indexOf('/business/flow/order-new.css') >= 0, '页面样式引用');
   assert.ok(html.indexOf('href="flow.css"') < 0 && html.indexOf('src="flow-data.js"') < 0,
     '不得残留相对路径资源引用');
+  // flow.css 必须以 <link rel="stylesheet"> 引入且不得以 <script> 引入（CSS 当 JS 加载时样式整体失效，
+  // 表现为折叠区箭头 SVG 失去 14px 约束撑成巨大方块，2026-12-16 渲染异常回归点）
+  assert.ok(/<link[^>]+flow\.css/.test(html), 'flow.css 须以 link rel=stylesheet 引入');
+  assert.ok(!/<script[^>]+flow\.css/.test(html), 'flow.css 不得以 script 引入');
 });

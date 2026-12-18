@@ -7,7 +7,7 @@
   <!-- 公共样式模板：全局变量 / 布局 / 导航 / 按钮与输入组件 -->
   <link rel="stylesheet" href="/css/common.css" />
   <!-- 业务流程模块样式：步骤条 / 折叠面板 / 表单网格 / 校验与摘要 -->
-  <link rel="stylesheet" href="flow.css" />
+  <link rel="stylesheet" href="flow.css?v=20261216a" />
   <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（后端 /api/* 另有会话校验） -->
   <script src="/common/auth-guard.js"></script>
 </head>
@@ -24,7 +24,7 @@
     </aside>
 
     <main class="main">
-      <!-- 订单不存在状态（由 order-plan.js 控制） -->
+      <!-- 订单不存在状态（由 order-plan.js?v=20261216a 控制） -->
       <div class="flow-panel" id="missing" hidden>
         <div class="empty-box">
           <div class="empty-title">订单不存在</div>
@@ -44,16 +44,20 @@
         <span class="step current"><span class="idx">4</span>运输方案</span>
       </div>
 
+      <!-- 环节准入软守卫提示条（F3，由 order-plan.js 控制） -->
+      <div class="guard-bar" id="guard-bar" hidden></div>
+
       <!-- 页面头部：标题 + 状态徽标 + 编辑 / 保存 / 导出操作 -->
       <div class="form-head" id="head" hidden>
         <div>
-          <div class="form-title">运输组织方案</div>
+          <div class="form-title">运输方案</div>
           <div class="form-sub">订单 <span id="head-mono" style="font-family:monospace">—</span> · <span id="head-status">—</span></div>
         </div>
         <div class="form-head-ops">
           <span class="saved-tip" id="saved-tip" hidden>✓ 方案已保存</span>
           <button type="button" class="btn-ghost js-edit">编辑方案</button>
           <button type="button" class="btn-primary js-save" hidden>保存方案</button>
+          <button type="button" class="btn-primary js-confirm" hidden>确认方案</button>
           <button type="button" class="btn-ghost js-pdf">下载 PDF</button>
         </div>
       </div>
@@ -87,7 +91,7 @@
         <div class="table-wrap">
           <table class="data-table">
             <thead>
-              <tr><th>通道</th><th>起点</th><th>中转</th><th>终点</th><th class="num">闲置运力（吨/天）</th><th class="num">运价（元/吨）</th><th class="num">时效（天）</th><th>承运商</th></tr>
+              <tr><th>通道</th><th>起点</th><th>中转</th><th>终点</th><th class="num">运力（吨/天）</th><th class="num">计划运量（吨）</th><th class="num">单价（元/吨）</th><th class="num">时效（天）</th><th>承运商</th></tr>
             </thead>
             <tbody id="rail-rows"></tbody>
           </table>
@@ -103,7 +107,7 @@
         <div class="table-wrap">
           <table class="data-table">
             <thead>
-              <tr><th>通道</th><th>起点</th><th>终点</th><th class="num">闲置运力（吨/天）</th><th class="num">运价（元/吨）</th><th class="num">时效（天）</th><th>承运商</th></tr>
+              <tr><th>通道</th><th>起点</th><th>终点</th><th class="num">运力（吨/天）</th><th class="num">计划运量（吨）</th><th class="num">单价（元/吨）</th><th class="num">时效（天）</th><th>承运商</th></tr>
             </thead>
             <tbody id="road-rows"></tbody>
           </table>
@@ -120,10 +124,12 @@
         <div class="table-wrap">
           <table class="data-table batch-table">
             <thead>
-              <tr><th>批次</th><th class="num">运量（吨）</th><th>通道</th><th class="num">时效（天）</th><th class="num">单价（元/吨）</th><th class="num">运费小计</th><th></th></tr>
+              <tr><th>批次</th><th class="num">运量（吨）</th><th>通道</th><th class="num">时效（天，随通道联动）</th><th class="num">单价（元/吨，随通道联动）</th><th class="num">运费小计</th><th></th></tr>
             </thead>
             <tbody id="batch-rows"></tbody>
           </table>
+          <!-- F4 扩展：单价最低通道提示（按运力单价升序推荐；全链路成本最优以③智能方案为准） -->
+          <div class="cost-hint" id="cost-hint" hidden></div>
         </div>
         <button type="button" class="add-route-btn" id="btn-add-batch" hidden>＋ 添加运输批次</button>
         <div class="metric-grid" id="plan-metrics" style="grid-template-columns:repeat(2,1fr);margin-bottom:0;margin-top:16px">
@@ -147,6 +153,7 @@
         <div style="display:flex;gap:12px">
           <button type="button" class="btn-ghost js-edit">编辑方案</button>
           <button type="button" class="btn-primary js-save" hidden>保存方案</button>
+          <button type="button" class="btn-primary js-confirm" hidden>确认方案</button>
           <button type="button" class="btn-ghost js-pdf">下载 PDF</button>
           <a class="btn-ghost" id="btn-detail">订单详情</a>
         </div>
@@ -154,9 +161,12 @@
     </main>
   </div>
 
+  <!-- 全局提示 -->
+  <div class="toast" id="toast"></div>
+
   <!-- 打印导出区域（window.print 触发，屏幕上隐藏） -->
   <div class="print-area" id="print-area">
-    <div class="rpt-title">运输组织方案报告</div>
+    <div class="rpt-title">运输方案报告</div>
     <div class="rpt-sub" id="rpt-sub"></div>
     <h2>一、订单信息</h2>
     <div class="rpt-kv" id="rpt-order-kv"></div>
@@ -167,14 +177,14 @@
     <h2>三、铁路运力信息</h2>
     <table>
       <thead>
-        <tr><th>通道</th><th>起点</th><th>中转</th><th>终点</th><th>闲置运力（吨/天）</th><th>运价（元/吨）</th><th>时效（天）</th><th>承运商</th></tr>
+        <tr><th>通道</th><th>起点</th><th>中转</th><th>终点</th><th>运力（吨/天）</th><th>计划运量（吨）</th><th>单价（元/吨）</th><th>时效（天）</th><th>承运商</th></tr>
       </thead>
       <tbody id="rpt-rail-rows"></tbody>
     </table>
     <h2>四、公路运力信息</h2>
     <table>
       <thead>
-        <tr><th>通道</th><th>起点</th><th>终点</th><th>闲置运力（吨/天）</th><th>运价（元/吨）</th><th>时效（天）</th><th>承运商</th></tr>
+        <tr><th>通道</th><th>起点</th><th>终点</th><th>运力（吨/天）</th><th>计划运量（吨）</th><th>单价（元/吨）</th><th>时效（天）</th><th>承运商</th></tr>
       </thead>
       <tbody id="rpt-road-rows"></tbody>
     </table>
@@ -194,10 +204,10 @@
   <script src="/common/hz-api.js"></script>
   <script src="/common/hz-db.js"></script>
   <!-- 业务流程共享数据层 -->
-  <script src="flow-data.js?v=20261115a"></script>
+  <script src="flow-data.js?v=20261216a"></script>
   <!-- 订单台账数据层：流程订单达同步点后自动同步进台账（FR-03） -->
-  <script src="../business-data.js?v=20261115a"></script>
+  <script src="../business-data.js?v=20261129a"></script>
   <!-- 运输方案脚本 -->
-  <script src="order-plan.js?v=20261115a"></script>
+  <script src="order-plan.js?v=20261216a"></script>
 </body>
 </html>

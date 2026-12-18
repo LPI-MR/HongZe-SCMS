@@ -34,6 +34,7 @@
   /* ==================== 页面状态 ==================== */
 
   const data = window.HZFlowData;
+  const ON = window.HZOrderNewData;   // 组合→运力行唯一映射（与建单预填同源）
   const $ = id => document.getElementById(id);
   const els = {
     missing: $('missing'),
@@ -60,6 +61,7 @@
     countDirect: $('count-direct'),
     countTransit: $('count-transit'),
     roadSection: $('road-section'),
+    smartSection: $('smart-section'),
     roadList: $('road-list'),
     countRoad: $('count-road'),
     footer: $('footer'),
@@ -88,7 +90,14 @@
   // 装载数据：订单 + 已有运力记录（须在 HZDB.ready 之后调用）
   function loadData() {
     order = id ? data.getOrder(id) : undefined;
+    // 先用订单快照兜底，随后 refreshSmartChannels 以实时模块价格重算（消除过期快照）
+    smartChannels = (order && order.smartPlan
+      && Array.isArray(order.smartPlan.channels)) ? order.smartPlan.channels : [];
     loadCapacities();
+    // 认领已由建单预填的运力行（携 chanId），避免智能面板重复导入
+    [].concat(allRows()).forEach(r => {
+      if (r.chanId) importedChanIds[r.chanId] = true;
+    });
   }
 
   /* ==================== 通用提示 ==================== */
@@ -123,60 +132,74 @@
 
   /* ==================== 三通道运力模型 ==================== */
 
-  // 三类通道行列表：directs（铁路直达）/ transits（公铁联运）/ roads（公路直达）
-  const directs = [];
-  const transits = [];
-  const roads = [];
+  // 通道模型底座：结构/计价/能力标准的唯一来源
+  const M = window.HZChannelModel;
 
-  // 空白行工厂：均生成独立运力记录 id（保存后与运输方案批次通过 capacityId 关联）
-  function makeDirect() {
-    return { id: data.genCapacityId(), channelType: 'rail_direct', origin: '', destination: '', idleCapacity: 0, plannedQty: 0, price: 0, leadTime: 0, carrier: '' };
-  }
-  function makeTransit(transfer) {
-    return { id: data.genCapacityId(), channelType: 'rail_transit', origin: '', transfer: transfer || '', destination: '', idleCapacity: 0, plannedQty: 0, price: 0, leadTime: 0, carrier: '', roadCarrier: '' };
-  }
-  function makeRoad() {
-    return { id: data.genCapacityId(), channelType: 'road', origin: '', destination: '', idleCapacity: 0, plannedQty: 0, price: 0, leadTime: 0, carrier: '' };
+  // 通道规格表（单一来源）：列表容器 / 名称前缀 / 主题色 / 字段顺序 / 通道类型
+  // 原 directs+transits+roads 三份工厂与 {kind:list} 查表统一收敛到此
+  const KINDS = {
+    direct: {
+      list: [], el: els.directList, count: els.countDirect,
+      name: '铁路直达路线', color: data.CHANNEL_META.rail_direct.color,
+      channelType: 'rail_direct',
+      fields: ['origin', 'destination', 'idleCapacity', 'plannedQty', 'price', 'leadTime', 'carrier'],
+    },
+    transit: {
+      list: [], el: els.transitList, count: els.countTransit,
+      name: '公铁联运路线', color: data.CHANNEL_META.rail_transit.color,
+      channelType: 'rail_transit',
+      fields: ['origin', 'transfer', 'destination', 'idleCapacity', 'plannedQty', 'price', 'leadTime', 'carrier', 'roadCarrier'],
+    },
+    road: {
+      list: [], el: els.roadList, count: els.countRoad,
+      name: '公路路线', color: data.CHANNEL_META.road.color,
+      channelType: 'road',
+      fields: ['origin', 'destination', 'idleCapacity', 'plannedQty', 'price', 'leadTime', 'carrier'],
+    },
+  };
+
+  // 空白行工厂（统一）：仅中转行携带 transfer/roadCarrier
+  // F5：起终点默认绑定订单（起=到达港口，终=目的地钢厂/堆场），用户仍可修改
+  function makeRow(kind, transfer) {
+    const row = {
+      id: data.genCapacityId(), channelType: KINDS[kind].channelType,
+      origin: (order && order.destPort) || '',
+      destination: (order && order.destination ? (order.destination.steel || order.destination.yard) : '') || '',
+      idleCapacity: 0, plannedQty: 0, price: 0, leadTime: 0, carrier: '',
+    };
+    if (kind === 'transit') { row.transfer = transfer || ''; row.roadCarrier = ''; }
+    return row;
   }
 
   // 加载已有运力记录：空则各补一条空白行；旧固定中转站类型归一为 rail_transit
   function loadCapacities() {
     const list = data.listCapacities(id);
     if (!list.length) {
-      directs.push(makeDirect());
-      transits.push(makeTransit());
-      roads.push(makeRoad());
+      KINDS.direct.list.push(makeRow('direct'));
+      KINDS.transit.list.push(makeRow('transit'));
+      KINDS.road.list.push(makeRow('road'));
       return;
     }
     list.forEach(c => {
       if (c.channelType === 'road') {
-        roads.push(Object.assign(makeRoad(), c));
+        KINDS.road.list.push(Object.assign(makeRow('road'), c));
       } else if (c.channelType === 'rail_direct') {
-        directs.push(Object.assign(makeDirect(), c));
+        KINDS.direct.list.push(Object.assign(makeRow('direct'), c));
       } else {
         // 兼容旧数据：rail_caozhuang / rail_xingtai 迁移为 rail_transit + transfer
         const transfer = c.transfer
           || (c.channelType === 'rail_caozhuang' ? '曹庄镇站' : c.channelType === 'rail_xingtai' ? '邢台南站' : '');
-        transits.push(Object.assign(makeTransit(transfer), c, { channelType: 'rail_transit', transfer }));
+        KINDS.transit.list.push(Object.assign(makeRow('transit', transfer), c, { channelType: 'rail_transit', transfer }));
       }
     });
   }
 
+  // 全部运力行（按 直达 → 联运 → 公路 顺序）
+  function allRows() {
+    return KINDS.direct.list.concat(KINDS.transit.list, KINDS.road.list);
+  }
+
   /* ==================== 行渲染 ==================== */
-
-  // 通道行元信息：名称前缀 + 主题色
-  const ROW_META = {
-    direct: { name: '铁路直达路线', color: data.CHANNEL_META.rail_direct.color },
-    transit: { name: '公铁联运路线', color: data.CHANNEL_META.rail_transit.color },
-    road: { name: '公路路线', color: data.CHANNEL_META.road.color },
-  };
-
-  // 各通道字段渲染顺序
-  const FIELD_SEQ = {
-    direct: ['origin', 'destination', 'idleCapacity', 'plannedQty', 'price', 'leadTime', 'carrier'],
-    transit: ['origin', 'transfer', 'destination', 'idleCapacity', 'plannedQty', 'price', 'leadTime', 'carrier', 'roadCarrier'],
-    road: ['origin', 'destination', 'idleCapacity', 'plannedQty', 'price', 'leadTime', 'carrier'],
-  };
 
   // 数字字段（Number 化处理）
   const NUM_FIELDS = ['idleCapacity', 'plannedQty', 'price'];
@@ -223,9 +246,9 @@
     return kind === 'road' ? '如：90' : '如：65';
   }
 
-  // 运输时效自动计算：计划运输量 ÷ 运力（向上取整）
+  // 运输时效自动计算：⌈计划运量 ÷ 运力⌉（规则与最小 1 天口径见通道模型底座）
   function calcLeadTime(r) {
-    return r.idleCapacity > 0 ? Math.ceil(r.plannedQty / r.idleCapacity) : 0;
+    return M.leadTime(r.plannedQty, r.idleCapacity);
   }
 
   // 渲染单字段 HTML：数字输入 / 只读时效 / 搜索下拉
@@ -259,8 +282,8 @@
 
   // 渲染单行 HTML：内联左边框标识通道色 + 行头序号圆块（首行不提供删除按钮）
   function rowHtml(kind, r, idx) {
-    const meta = ROW_META[kind];
-    const fields = FIELD_SEQ[kind].map(f => fieldHtml(kind, f, r)).join('');
+    const meta = KINDS[kind];
+    const fields = meta.fields.map(f => fieldHtml(kind, f, r)).join('');
     const del = idx > 0 ? '<button type="button" class="route-del" data-del title="删除该路线">✕</button>' : '';
     return (
       '<div class="route-row" data-row="' + r.id + '" style="border-left:3px solid ' + meta.color + '">' +
@@ -276,8 +299,8 @@
 
   // 渲染某一通道列表：重建 DOM → 回填下拉值 → 绑定搜索下拉 → 刷新折叠计数
   function renderList(kind) {
-    const rows = { direct: directs, transit: transits, road: roads }[kind];
-    const container = { direct: els.directList, transit: els.transitList, road: els.roadList }[kind];
+    const rows = KINDS[kind].list;
+    const container = KINDS[kind].el;
     container.innerHTML = rows.map((r, i) => rowHtml(kind, r, i)).join('');
 
     container.querySelectorAll('.ss-input').forEach(input => {
@@ -359,12 +382,12 @@
 
   // 按行 id 查找所属通道与行对象
   function rowById(rid) {
-    let row = directs.find(r => r.id === rid);
-    if (row) return { row, kind: 'direct' };
-    row = transits.find(r => r.id === rid);
-    if (row) return { row, kind: 'transit' };
-    row = roads.find(r => r.id === rid);
-    if (row) return { row, kind: 'road' };
+    const kinds = Object.keys(KINDS);
+    for (let i = 0; i < kinds.length; i++) {
+      const kind = kinds[i];
+      const row = KINDS[kind].list.find(r => r.id === rid);
+      if (row) return { row, kind };
+    }
     return null;
   }
 
@@ -383,9 +406,7 @@
 
   // 添加路线行
   function addRow(kind) {
-    if (kind === 'direct') directs.push(makeDirect());
-    else if (kind === 'transit') transits.push(makeTransit());
-    else roads.push(makeRoad());
+    KINDS[kind].list.push(makeRow(kind));
     renderList(kind);
     refreshMetrics();
     scheduleAutoSave();
@@ -393,7 +414,7 @@
 
   // 删除路线行（首行不提供删除按钮，仅处理 idx > 0 的删除）
   function removeRow(kind, rid) {
-    const rows = { direct: directs, transit: transits, road: roads }[kind];
+    const rows = KINDS[kind].list;
     const idx = rows.findIndex(r => r.id === rid);
     if (idx === -1) return;
     rows.splice(idx, 1);
@@ -404,16 +425,16 @@
 
   // 折叠头路线计数
   function refreshCounts() {
-    els.countDirect.textContent = directs.length + ' 条';
-    els.countTransit.textContent = transits.length + ' 条';
-    els.countRoad.textContent = roads.length + ' 条';
+    els.countDirect.textContent = KINDS.direct.list.length + ' 条';
+    els.countTransit.textContent = KINDS.transit.list.length + ' 条';
+    els.countRoad.textContent = KINDS.road.list.length + ' 条';
   }
 
   /* ==================== 核心指标 ==================== */
 
   // 汇总计算：总运费 / 已分配量 / 分通道闲置运力 / 关键路径时效 / 分配状态四态
   function computeMetrics() {
-    const all = directs.concat(transits, roads);
+    const all = allRows();
     let totalFreight = 0;
     let allocatedQty = 0;
     let railIdle = 0;
@@ -456,7 +477,7 @@
     const m = computeMetrics();
     els.mFreight.textContent = m.totalFreight > 0 ? data.fmtMoney(m.totalFreight) : '—';
     els.mFreightNote.textContent = m.totalFreight > 0
-      ? '共 ' + (directs.length + transits.length + roads.length) + ' 条通道'
+      ? '共 ' + allRows().length + ' 条通道'
       : '未填写运输量';
     els.mLead.textContent = m.maxLead;
     els.mAlloc.innerHTML = m.rate + '<span class="unit">%</span>';
@@ -469,41 +490,205 @@
     els.mIdleNote.textContent = '铁路 ' + data.fmtNum(m.railIdle) + ' · 公路 ' + data.fmtNum(m.roadIdle);
   }
 
-  /* ==================== 保存 / 完成 / 报告 ==================== */
+  /* ==================== 智能通道推荐（F4 扩展） ==================== */
 
-  // 保存全部通道运力：整体替换该订单运力记录（含 id，供运输方案批次按 capacityId 关联）
-  async function saveAll() {
-    const list = [];
-    directs.forEach(r => list.push({
-      id: r.id, orderId: id, channelType: 'rail_direct',
-      origin: r.origin, destination: r.destination,
-      idleCapacity: Number(r.idleCapacity) || 0, plannedQty: Number(r.plannedQty) || 0,
-      price: Number(r.price) || 0, leadTime: Number(r.leadTime) || 0, carrier: r.carrier,
-    }));
-    transits.forEach(r => {
-      const item = {
-        id: r.id, orderId: id, channelType: 'rail_transit',
-        origin: r.origin, transfer: r.transfer, destination: r.destination,
-        idleCapacity: Number(r.idleCapacity) || 0, plannedQty: Number(r.plannedQty) || 0,
-        price: Number(r.price) || 0, leadTime: Number(r.leadTime) || 0, carrier: r.carrier,
-      };
-      if (r.roadCarrier) item.roadCarrier = r.roadCarrier;
-      list.push(item);
-    });
-    roads.forEach(r => list.push({
-      id: r.id, orderId: id, channelType: 'road',
-      origin: r.origin, destination: r.destination,
-      idleCapacity: Number(r.idleCapacity) || 0, plannedQty: Number(r.plannedQty) || 0,
-      price: Number(r.price) || 0, leadTime: Number(r.leadTime) || 0, carrier: r.carrier,
-    }));
-    return data.upsertCapacities(id, list);
+  // 订单智能方案保存的通道组合（全链路总成本升序，order-new 页生成；
+  // loadData 装载订单后刷新 —— 模块级初始化时 order 尚未就绪）
+  let smartChannels = [];
+  const importedChanIds = {};   // 已生成运力行的组合 id（防重复导入）
+
+  // 组合类型 → 页面通道分组
+  const TYPE_TO_KIND = { road: 'road', rail_direct: 'direct', rail_transit: 'transit' };
+
+  // 可复用的空白占位行（全空且未认领组合）：导入时优先填充，避免「空行 + 实价行」堆积
+  function takePlaceholder(kind) {
+    return KINDS[kind].list.find(r =>
+      !r.chanId && !r.carrier && !r.roadCarrier &&
+      !Number(r.idleCapacity) && !Number(r.plannedQty) && !Number(r.price)) || null;
   }
 
-  // 完成方案：保存 + 状态更新为待确认 + 展示完成浮层（导出由浮层内"下载 PDF"触发）
+  // 按组合生成/填充一条运力行：映射口径统一来自 order-new-data 的共享实现
+  function importCombo(chan) {
+    if (!chan || importedChanIds[chan.id]) return;
+    const type = chan.channelType || (chan.mode === 'road_direct' ? 'road'
+      : (chan.mode === 'rail_transit' ? 'rail_transit' : 'rail_direct'));
+    const kind = TYPE_TO_KIND[type];
+    if (!kind) return;
+
+    const built = ON.buildCapacityRowFromCombo(chan, order); // 与建单预填同一映射
+    if (!built) return;
+    const holder = takePlaceholder(kind);
+    let row;
+    if (holder) {
+      // 复用占位行：保留原行 id——运输方案批次按 capacityId 关联运力行（时效 / 单价联动来源），行 id 稳定才能避免批次引用失效
+      Object.assign(holder, built, { id: holder.id });
+      row = holder;
+    } else {
+      KINDS[kind].list.push(built);
+      row = built;
+    }
+    renderList(kind);
+
+    const priced = chan.totalCost != null;
+    importedChanIds[chan.id] = true;
+    renderSmartSection();
+    refreshMetrics();
+    scheduleAutoSave();
+    toast(priced
+      ? '已按「' + chan.label + '」生成运力行，价格 ' + row.price + ' 元/吨 随组合自动带入'
+      : '已带入「' + chan.label + '」路径：该组合费率缺失，运价需人工补充', priced ? '' : 'error');
+  }
+
+  const SMART_SRC_TEXT = {
+    computed: { cls: 'smart-src-computed', text: '精确计价' },
+    port_channel: { cls: 'smart-src-port', text: '港口通道综合报价' },
+    none: { cls: 'smart-src-missing', text: '费率缺失' },
+  };
+
+  /**
+   * 依赖校准：以订单当前核心信息 + 实时模块价格重算可行通道组合。
+   * 修正「下游依赖建单早期快照」的倒置问题——订单被编辑或价格指数更新后，
+   * 运力方案始终基于最新数据；优化器不可用或失败时回退到订单快照。
+   */
+  async function refreshSmartChannels() {
+    if (!order || !window.HZChannelOptimizer) return;
+    try {
+      const datasets = await Promise.all([
+        HZDB.get('ports'), HZDB.get('rails'), HZDB.get('stations'),
+        HZDB.get('warehouses'), HZDB.get('fleets'),
+        HZDB.get('truckPrices'), HZDB.get('railPrices'),
+      ]);
+      const out = window.HZChannelOptimizer.build({
+        port: order.destPort || '',
+        destination: order.destination || {},
+        tonnage: Number(order.cargoTotal) || 0,
+        goods: order.cargoName || '',
+        category: order.category || '',
+      }, {
+        ports: datasets[0], rails: datasets[1], stations: datasets[2],
+        warehouses: datasets[3], fleets: datasets[4],
+        truckPrices: datasets[5], railPrices: datasets[6],
+        transferStations: (data && data.TRANSFER_OPTIONS) || [],
+      });
+      if (out.combos.length) {
+        smartChannels = out.combos;
+        renderSmartSection();
+      }
+    } catch (e) {
+      console.warn('运力方案通道重算失败，沿用订单快照：', e);
+    }
+  }
+
+  // 智能通道推荐面板（无组合数据时整节隐藏，不影响原手工流程）
+  function renderSmartSection() {
+    const box = els.smartSection;
+    if (!box) return;
+    if (!smartChannels.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    const importedCount = smartChannels.filter(c => importedChanIds[c.id]).length;
+    const head = '<div class="panel-head">' +
+      '<span class="panel-title">智能通道推荐</span>' +
+      '<span class="panel-sub">按订单信息 + 各模块实时价格拼装 · 全链路总成本升序 · 一键生成运力行</span>' +
+      '</div>' +
+      '<div class="smart-list">' +
+      smartChannels.map(chan => {
+        const tag = SMART_SRC_TEXT[chan.effSource] || SMART_SRC_TEXT.none;
+        const done = !!importedChanIds[chan.id];
+        const selected = order.smartPlan && Array.isArray(order.smartPlan.selectedChannelIds)
+          && order.smartPlan.selectedChannelIds.indexOf(chan.id) >= 0;
+        // 运量派生 / 基准（与订单智能方案卡同口径，来自通道模型底座）
+        const q = chan.qty || {};
+        let qtyText = '';
+        if (q.qty) {
+          qtyText = '需 ' + q.qty + ' ' + q.unit + (q.road ? ' + 短驳 ' + q.road.qty + ' ' + q.road.unit : '');
+        }
+        return '<div class="smart-card' + (done ? ' done' : '') + (selected ? ' picked' : '') + '">' +
+          '<div class="smart-line1">' +
+          '<span class="smart-rank' + (chan.rank === 1 && chan.effSource === 'computed' ? ' top' : '') + '">#' + chan.rank + '</span>' +
+          '<span class="smart-mode">' + data.esc(chan.label) + '</span>' +
+          '<span class="smart-cost">' + (chan.totalCost != null
+            ? data.esc(chan.totalCost) + '<span class="smart-unit">元/吨</span>'
+            : '—<span class="smart-unit">待补全</span>') + '</span>' +
+          (selected ? '<span class="smart-pick-tag">订单已选</span>' : '') +
+          '</div>' +
+          '<div class="smart-path">' + data.esc(chan.path) + '</div>' +
+          '<div class="smart-foot">' +
+          (qtyText ? '<span class="smart-tag">' + data.esc(qtyText) + '</span>' : '') +
+          (chan.basis ? '<span class="smart-tag">' + data.esc(chan.basis) + '</span>' : '') +
+          '<span class="smart-tag ' + tag.cls + '">' + tag.text + '</span>' +
+          (chan.missingLegs && chan.missingLegs.length
+            ? '<span class="smart-missing">缺失：' + data.esc(chan.missingLegs.join('；')) + '</span>' : '') +
+          '<button type="button" class="btn-primary btn-sm smart-import" data-chan="' + data.esc(chan.id) + '"' +
+          (done ? ' disabled' : '') + '>' + (done ? '已生成运力行' : '生成运力行') + '</button>' +
+          '</div></div>';
+      }).join('') +
+      '</div>' +
+      (importedCount < smartChannels.length
+        ? '<div class="smart-actions"><button type="button" class="btn-ghost btn-sm" id="smart-import-all">按成本升序依次全部带入</button></div>'
+        : '');
+    box.innerHTML = head;
+    box.hidden = false;
+
+    box.querySelectorAll('.smart-import').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const chan = smartChannels.find(c => c.id === btn.getAttribute('data-chan'));
+        importCombo(chan);
+      });
+    });
+    const allBtn = box.querySelector('#smart-import-all');
+    if (allBtn) {
+      allBtn.addEventListener('click', () => {
+        smartChannels.forEach(importCombo); // 已按总成本升序，依次导入
+      });
+    }
+  }
+
+  /* ==================== 保存 / 完成 / 报告 ==================== */
+
+  // 保存全部通道运力：整体替换该订单运力记录（含 id/chanId，供运输方案批次关联与重复导入认领）
+  // F5 空白行过滤：与 takePlaceholder 口径一致并补起终点——全空行不落库，避免幽灵行混入④批次通道选项
+  async function saveAll() {
+    const list = allRows().map(r => {
+      const item = {
+        id: r.id, orderId: id, channelType: r.channelType,
+        origin: r.origin || '', destination: r.destination || '',
+        idleCapacity: Number(r.idleCapacity) || 0,
+        plannedQty: Number(r.plannedQty) || 0,
+        price: Number(r.price) || 0,
+        leadTime: Number(r.leadTime) || 0,
+        carrier: r.carrier || '',
+      };
+      if (r.chanId) item.chanId = r.chanId; // 组合归属：重进页面不重复导入
+      if (r.transfer) item.transfer = r.transfer;
+      if (r.roadCarrier) item.roadCarrier = r.roadCarrier;
+      return item;
+    }).filter(item =>
+      // 仅按实质业务字段判定（起终点为订单默认值恒非空，不计入——否则占位幽灵行永远过滤不掉，混入④批次通道选项）
+      !!(item.chanId || item.carrier || item.roadCarrier ||
+         item.idleCapacity || item.plannedQty || item.price)
+    );
+    const ok = await data.upsertCapacities(id, list);
+    if (ok) await ackStale('capacity');
+    return ok;
+  }
+
+  // F8：运力数据已重新落库，视为对上游回改的核对确认（更新 staleAck 后守卫条过期提示消除）
+  async function ackStale(stage) {
+    order.staleAck = Object.assign({}, order.staleAck, { [stage]: new Date().toISOString() });
+    return data.patchOrder(id, { staleAck: order.staleAck });
+  }
+
+  // 完成方案：保存 + 分配闸门校验（F4：足额分配且存在有效单价）+ 状态推进至「方案编制中」+ 展示完成浮层
+  // （F1：经 transitionStatus 流转并写操作日志；闸门不通过阻断推进，不弹浮层）
   // （写库失败 HZDB 已 toast：不弹完成浮层，内存现场保留供重试）
   async function completePlan() {
     if (!await saveAll()) return;
-    if (!await data.updateOrderStatus(id, 'pending_confirm')) return;
+    const v = data.validateCapacityAllocation(allRows(), order.cargoTotal);
+    if (!v.ok) { toast(v.reason, 'error'); return; }
+    if (!await data.transitionStatus(id, 'plan', '当前操作员', 'capacity', '运力方案完成')) return;
     els.doneMask.hidden = false;
   }
 
@@ -552,7 +737,7 @@
     els.rptMetricH.textContent = (hasPort ? '五' : '四') + '、核心指标';
 
     // 铁路表：铁路直达 + 公铁联运
-    const railRows = directs.concat(transits);
+    const railRows = KINDS.direct.list.concat(KINDS.transit.list);
     els.rptRailRows.innerHTML = railRows.length
       ? railRows.map(r =>
           '<tr>' +
@@ -569,8 +754,8 @@
         ).join('')
       : '<tr><td colspan="9" style="text-align:center">暂无铁路运力</td></tr>';
 
-    els.rptRoadRows.innerHTML = roads.length
-      ? roads.map(r =>
+    els.rptRoadRows.innerHTML = KINDS.road.list.length
+      ? KINDS.road.list.map(r =>
           '<tr>' +
             '<td>公路直达</td>' +
             '<td>' + data.esc(r.origin || '—') + '</td>' +
@@ -678,7 +863,7 @@
     // 步骤条与底部导航链接
     els.btnPrev.href = 'order-port.html?id=' + encodeURIComponent(id);
     els.stepBackPort.href = 'order-port.html?id=' + encodeURIComponent(id);
-    els.stepBackForm.href = 'order-form.html?id=' + encodeURIComponent(id);
+    els.stepBackForm.href = 'order-new.html?id=' + encodeURIComponent(id);
     els.btnDetail.href = 'order-detail.html?id=' + encodeURIComponent(id);
     // 完成浮层入口：订单详情 / 第四环节运输方案（href 需带订单 id）
     els.btnGotoDetail.href = 'order-detail.html?id=' + encodeURIComponent(id);
@@ -689,6 +874,12 @@
     renderList('transit');
     renderList('road');
     refreshMetrics();
+    renderSmartSection();
+    // F4 按钮准入：「完成方案」仅在待运力（capacity）状态可推；
+    // 方案编制中（plan）及后续状态由④运输方案页确认推进，③保存数据即可
+    document.querySelectorAll('.js-complete').forEach(el => { el.hidden = order.status !== 'capacity'; });
+    // 依赖校准：以订单当前字段 + 实时模块价格重算通道组合（不依赖建单时的过期快照）
+    refreshSmartChannels();
 
     // 按订单存在性展示内容区
     els.missing.hidden = true;
@@ -698,6 +889,35 @@
     els.railSection.hidden = false;
     els.roadSection.hidden = false;
     els.footer.hidden = false;
+  }
+
+  // F3 环节准入软守卫 + F8 上游回改失效提示（软提示，不阻断操作）
+  function showGuard() {
+    let html = '';
+    // F8：上游回改（吨数/港口/目的地）晚于本环节核对确认时间 → 提示核对
+    const stale = order.staleDownstream;
+    const ackAt = order.staleAck && order.staleAck.capacity;
+    if (stale && stale.at && (!ackAt || new Date(stale.at) > new Date(ackAt))) {
+      const fields = Array.isArray(stale.fields) && stale.fields.length ? stale.fields.join('、') : '关键字段';
+      html += '<div class="guard-row"><span>上游订单信息已修改（' + data.esc(fields) + '），本环节运力数据可能过期，请核对后重新保存。</span></div>';
+    }
+    if (order.status !== 'capacity') {
+      const stages = {
+        draft: 'order-new.html', port: 'order-port.html',
+        capacity: 'order-capacity.html', plan: 'order-plan.html',
+      };
+      const meta = data.STATUS_META[order.status];
+      const label = meta ? meta.label : order.status;
+      const link = stages[order.status]
+        ? '<a href="' + stages[order.status] + '?id=' + encodeURIComponent(id) + '">前往该环节 →</a>'
+        : '<a href="order-detail.html?id=' + encodeURIComponent(id) + '">查看订单详情 →</a>';
+      html += '<div class="guard-row"><span>当前订单状态为「' + data.esc(label) + '」，与本环节不匹配，建议先完成对应环节再操作本页。</span>' + link + '</div>';
+    }
+    const bar = document.getElementById('guard-bar');
+    if (bar) {
+      if (html) { bar.innerHTML = html; bar.hidden = false; }
+      else bar.hidden = true;
+    }
   }
 
   // ===== 异步启动：待数据基座就绪后装载数据、绑定事件并渲染 =====
@@ -711,6 +931,7 @@
       return;
     }
 
+    showGuard();
     initPage();
   }
   boot().catch(err => console.error('运力方案页初始化失败：', err));
