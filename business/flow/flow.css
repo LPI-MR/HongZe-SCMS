@@ -95,6 +95,34 @@
 
 .flow-steps .step-line.done { background: var(--color-success); }
 
+/* ===== 环节准入软守卫提示条（F3：状态与环节不匹配时提示回链，不阻断操作） ===== */
+.guard-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: rgba(255, 149, 0, 0.10);
+  border: 1px solid rgba(255, 149, 0, 0.35);
+  color: var(--color-warning);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.guard-bar .guard-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.guard-bar a {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.guard-bar a:hover { text-decoration: underline; }
+
 /* ===== 面板卡片 ===== */
 .flow-panel {
   background: var(--gray-100);
@@ -693,6 +721,20 @@
 
 .cust-row .cust-del:hover { color: var(--color-danger); }
 
+/* 客户分配：差额提示（信息性校验） */
+.cust-list { display: flex; flex-direction: column; gap: var(--space-sm); }
+.cust-diff {
+  margin-top: var(--space-sm);
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  line-height: 1.6;
+  background: var(--gray-200);
+  color: var(--gray-600);
+}
+.cust-diff.ok { background: var(--assist-bg-green); color: var(--color-success); }
+.cust-diff.warn { background: var(--assist-bg-orange); color: var(--color-warning); }
+
 /* 订单摘要卡片（编辑态显示） */
 .summary-card {
   background: var(--gray-100);
@@ -1090,6 +1132,17 @@
   background: #fff;
 }
 
+/* 批次表只读联动值（时效 / 单价随所选运力行联动，不可编辑） */
+.batch-linked {
+  display: inline-block;
+  min-width: 56px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--gray-200);
+  color: var(--gray-500);
+  font-size: 13px;
+}
+
 /* 概览统计卡（详情各标签页顶部） */
 .mini-stats {
   display: grid;
@@ -1432,365 +1485,6 @@
   .order-grid { grid-template-columns: 1fr; }
   .flow-stats { grid-template-columns: repeat(2, 1fr); }
   .kv-grid, .mini-stats, .state-boxes { grid-template-columns: 1fr; }
-}
-
-/* ============================================================
-   订单录入页（order-form）· 苹果风格润色
-   仅作用于 body.page-order-form，不影响其他流程页面；
-   通过局部覆盖设计变量 + 组件微调实现，功能逻辑零改动
-   ============================================================ */
-
-/* ===== 局部设计变量：Apple 色彩 / 圆角 / 阴影 / 字体 ===== */
-.page-order-form {
-  --color-primary: #0071e3;                        /* Apple 蓝 */
-  --color-primary-dark: #0077ed;
-  --color-primary-light: rgba(0, 113, 227, 0.12);
-  --color-success: #34c759;                        /* Apple 系统绿 */
-  --color-danger: #ff3b30;                         /* Apple 系统红 */
-  --color-warning: #ff9500;                        /* Apple 系统橙 */
-  --gray-100: #ffffff;
-  --gray-200: #f5f5f7;                             /* Apple 页面底色 */
-  --gray-300: #d2d2d7;                             /* Apple 描边灰 */
-  --gray-400: #aeaeb2;
-  --gray-500: #86868b;                             /* Apple 次要文本 */
-  --gray-600: #6e6e73;
-  --gray-700: #1d1d1f;                             /* Apple 主文本 */
-  --gray-800: #1d1d1f;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 4px 16px rgba(0, 0, 0, 0.04);
-  --shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.05);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
-  color: #1d1d1f;
-  background: #f5f5f7;
-}
-
-/* 单列阅读宽度居中（对齐苹果交易确认类页面） */
-.page-order-form .main {
-  max-width: 1060px;
-  margin: 0 auto;
-  padding: 36px clamp(20px, 4vw, 48px) 56px;
-}
-
-/* ===== 步骤条：轻量化毛玻璃条 ===== */
-.page-order-form .flow-steps {
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  box-shadow: none;
-  padding: 13px 20px;
-}
-
-.page-order-form .flow-steps .step {
-  font-size: 13px;
-  font-weight: 500;
-  transition: color 0.25s;
-}
-
-.page-order-form .flow-steps .step .idx {
-  width: 26px;
-  height: 26px;
-  font-size: 12px;
-  font-weight: 600;
-  background: #e8e8ed;
-  color: #86868b;
-  transition: background-color 0.25s, color 0.25s;
-}
-
-.page-order-form .flow-steps .step-line { height: 1.5px; background: #e8e8ed; }
-
-/* ===== 页面头部：大标题层级 ===== */
-.page-order-form .form-head {
-  align-items: flex-end;
-  margin: 28px 4px 20px;
-}
-
-.page-order-form .form-title {
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: #1d1d1f;
-}
-
-.page-order-form .form-sub {
-  margin-top: 6px;
-  font-size: 14px;
-  color: #86868b;
-}
-
-/* 成功态：绿色胶囊 + 入场动画 */
-.page-order-form .saved-tip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 12px;
-  border-radius: 980px;
-  background: rgba(52, 199, 89, 0.12);
-  color: #248a3d;
-  font-size: 12px;
-  font-weight: 500;
-  animation: hz-saved-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
-}
-
-.page-order-form .saved-tip[hidden] { display: none !important; }
-.page-order-form .saved-tip svg { width: 12px; height: 12px; }
-
-@keyframes hz-saved-in {
-  from { opacity: 0; transform: translateY(-4px) scale(0.92); }
-  to { opacity: 1; transform: none; }
-}
-
-/* ===== 折叠面板：白色分组卡片（inset grouped） ===== */
-.page-order-form .flow-collapse {
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  box-shadow: var(--shadow-card);
-  margin-bottom: 14px;
-  transition: box-shadow 0.25s;
-}
-
-.page-order-form .flow-collapse:hover { box-shadow: var(--shadow-hover); }
-
-.page-order-form .flow-collapse > .collapse-head {
-  background: transparent;
-  padding: 16px 20px;
-  font-size: 17px;
-  font-weight: 600;
-  color: #1d1d1f;
-  transition: background-color 0.2s;
-}
-
-.page-order-form .flow-collapse > .collapse-head:hover { background: rgba(0, 0, 0, 0.02); }
-.page-order-form .flow-collapse > .collapse-head:active { background: rgba(0, 0, 0, 0.05); }
-
-.page-order-form .flow-collapse > .collapse-head .arrow { width: 16px; height: 16px; color: #86868b; }
-.page-order-form .flow-collapse > .collapse-head .head-extra { font-size: 13px; color: #86868b; }
-
-.page-order-form .flow-collapse > .collapse-body {
-  padding: 6px 20px 20px;
-  border-top: 1px solid rgba(0, 0, 0, 0.05);
-}
-
-/* ===== 折叠面板：白色分组卡片（新建订单页 page-order-new 同款） ===== */
-.page-order-new .flow-collapse {
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  box-shadow: var(--shadow-card);
-  margin-bottom: 14px;
-}
-
-.page-order-new .flow-collapse > .collapse-head {
-  background: #ffffff;
-  padding: 16px 20px;
-  font-size: 17px;
-  font-weight: 600;
-  color: #1d1d1f;
-  transition: background-color 0.2s;
-}
-
-.page-order-new .flow-collapse > .collapse-head:hover { background: rgba(0, 0, 0, 0.02); }
-.page-order-new .flow-collapse > .collapse-head:active { background: rgba(0, 0, 0, 0.05); }
-.page-order-new .flow-collapse > .collapse-head .arrow { width: 16px; height: 16px; color: #86868b; }
-.page-order-new .flow-collapse > .collapse-head .head-extra { font-size: 13px; color: #86868b; }
-
-.page-order-new .flow-collapse > .collapse-body {
-  padding: 6px 20px 20px;
-  border-top: 1px solid rgba(0, 0, 0, 0.05);
-}
-
-/* ===== 表单字段：层级区分（标签次要 / 输入主体） ===== */
-.page-order-form .fgrid { gap: 16px 14px; }
-
-.page-order-form .field-label { font-size: 13px; color: #6e6e73; }
-
-.page-order-form .field-input {
-  height: 42px;
-  padding: 0 14px;
-  font-size: 15px;
-  color: #1d1d1f;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.page-order-form .field-input:focus {
-  border-color: #0071e3;
-  box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.18);
-}
-
-.page-order-form .field-input::placeholder { color: #aeaeb2; }
-
-/* 校验错误态：红描边 + 淡红光圈 */
-.page-order-form .field-input[data-error="true"] {
-  border-color: #ff3b30;
-  box-shadow: 0 0 0 4px rgba(255, 59, 48, 0.12);
-}
-
-.page-order-form .fgrid .hint { font-size: 12px; }
-.page-order-form .hint.err { font-weight: 500; }
-
-/* ===== 按钮：胶囊形 + 点击/加载态 ===== */
-.page-order-form .btn-primary,
-.page-order-form .btn-ghost {
-  height: 40px;
-  padding: 0 22px;
-  border: none;
-  border-radius: 980px;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-  transition: background-color 0.2s, color 0.2s, transform 0.12s;
-}
-
-.page-order-form .btn-primary:active,
-.page-order-form .btn-ghost:active { transform: scale(0.97); }
-
-.page-order-form .btn-primary { background: #0071e3; color: #ffffff; }
-.page-order-form .btn-primary:hover { background: #0077ed; }
-.page-order-form .btn-primary:active { background: #0068d1; }
-
-/* 次级操作：苹果淡蓝 tinted 样式 */
-.page-order-form .btn-ghost { background: rgba(0, 113, 227, 0.08); color: #0071e3; }
-.page-order-form .btn-ghost:hover { background: rgba(0, 113, 227, 0.14); color: #0071e3; }
-.page-order-form .btn-ghost:active { background: rgba(0, 113, 227, 0.2); }
-
-.page-order-form .btn-sm { height: 34px; padding: 0 16px; font-size: 13px; }
-
-.page-order-form .btn-primary:focus-visible,
-.page-order-form .btn-ghost:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.25);
-}
-
-/* 加载态：文本隐去 + 居中 spinner（仅生成订单使用） */
-.page-order-form .btn-primary.is-loading {
-  color: transparent !important;
-  pointer-events: none;
-  position: relative;
-}
-
-.page-order-form .btn-primary.is-loading::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 16px;
-  height: 16px;
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  border-top-color: #ffffff;
-  border-radius: 50%;
-  animation: hz-spin 0.7s linear infinite;
-}
-
-@keyframes hz-spin { to { transform: rotate(360deg); } }
-
-/* ===== 搜索下拉：浮层卡片化 ===== */
-.page-order-form .ss .ss-panel {
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
-  max-height: 264px;
-  padding: 6px;
-}
-
-.page-order-form .ss .ss-option {
-  padding: 9px 12px;
-  border-radius: 8px;
-  font-size: 14px;
-  color: #1d1d1f;
-  transition: background-color 0.15s;
-}
-
-.page-order-form .ss .ss-option:hover { background: #f5f5f7; }
-.page-order-form .ss .ss-option.custom { color: #0071e3; font-weight: 500; }
-
-/* ===== 终端客户行：嵌入式分组 ===== */
-.page-order-form .cust-row {
-  background: #f5f5f7;
-  border: none;
-  border-radius: 12px;
-  padding: 14px 16px;
-}
-
-.page-order-form .cust-row .cust-idx {
-  background: rgba(0, 113, 227, 0.12);
-  color: #0071e3;
-}
-
-.page-order-form .cust-row .cust-name { font-size: 13px; color: #1d1d1f; }
-
-.page-order-form .cust-row .cust-del {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color 0.15s, color 0.15s, transform 0.12s;
-}
-
-.page-order-form .cust-row .cust-del:hover { background: rgba(255, 59, 48, 0.1); color: #ff3b30; }
-.page-order-form .cust-row .cust-del:active { transform: scale(0.88); }
-
-/* ===== 订单摘要卡片 ===== */
-.page-order-form .summary-card .sum-label { font-size: 12px; color: #86868b; }
-
-.page-order-form .summary-card .sum-value {
-  margin-top: 4px;
-  font-size: 14px;
-  font-weight: 500;
-  color: #1d1d1f;
-}
-
-/* ===== 底部操作条：毛玻璃悬浮 ===== */
-.page-order-form .flow-footer {
-  background: rgba(245, 245, 247, 0.8);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border-top: 1px solid rgba(0, 0, 0, 0.08);
-  padding: 14px 0;
-  margin-top: 24px;
-}
-
-/* ===== 全局提示：深色胶囊 toast ===== */
-.page-order-form .toast {
-  background: rgba(29, 29, 31, 0.85);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-radius: 980px;
-  padding: 12px 24px;
-  font-size: 14px;
-  font-weight: 500;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18);
-}
-
-.page-order-form .toast.error { background: rgba(255, 59, 48, 0.92); color: #ffffff; }
-
-/* ===== 响应式 ===== */
-@media (max-width: 1024px) {
-  .page-order-form .fgrid.cols-3 { grid-template-columns: repeat(2, 1fr); }
-  .page-order-form .summary-card .summary-grid { grid-template-columns: repeat(2, 1fr); }
-}
-
-@media (max-width: 760px) {
-  .page-order-form .main { padding: 24px 16px 40px; }
-  .page-order-form .form-head { align-items: flex-start; margin: 20px 2px 16px; }
-  .page-order-form .form-title { font-size: 24px; }
-  .page-order-form .flow-steps { padding: 10px 14px; }
-  .page-order-form .flow-steps .step { font-size: 12px; }
-  .page-order-form .flow-collapse > .collapse-head { padding: 14px 16px; font-size: 16px; }
-  .page-order-form .flow-collapse > .collapse-body { padding: 4px 16px 16px; }
-  /* 16px 以上字号避免 iOS Safari 聚焦自动放大 */
-  .page-order-form .field-input { font-size: 16px; }
-  .page-order-form .summary-card .summary-grid { grid-template-columns: 1fr; }
-  .page-order-form .flow-footer { flex-wrap: wrap; gap: var(--space-sm); }
 }
 
 /* ============================================================
@@ -2524,4 +2218,189 @@ body.lock-view {
     "Helvetica Neue", "Microsoft YaHei", sans-serif;
   color: #1d1d1f;
   background: #f5f5f7;
+}
+
+/* ===== F4 扩展：智能通道推荐面板（order-capacity 页）===== */
+.smart-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm) 0;
+}
+
+.smart-card {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--gray-300);
+  border-radius: var(--radius-lg);
+  background: var(--gray-100);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.smart-card:hover {
+  border-color: var(--color-primary);
+  background: var(--gray-200);
+}
+
+.smart-card.picked {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary) inset;
+}
+
+.smart-card.done {
+  opacity: 0.68;
+}
+
+.smart-line1 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.smart-rank {
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  line-height: 20px;
+  border-radius: var(--radius-sm);
+  background: var(--gray-300);
+  color: var(--gray-700);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  padding: 0 4px;
+}
+
+.smart-rank.top {
+  background: var(--assist-bg-green);
+  color: var(--color-success);
+}
+
+.smart-mode {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gray-800);
+}
+
+.smart-cost {
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-primary);
+  white-space: nowrap;
+}
+
+.smart-cost .smart-unit {
+  margin-left: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--gray-500);
+}
+
+.smart-pick-tag {
+  padding: 1px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--assist-bg-green);
+  color: var(--color-success);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.smart-path {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--gray-600);
+  line-height: 1.6;
+}
+
+.smart-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  margin-top: var(--space-sm);
+}
+
+.smart-tag {
+  padding: 1px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--gray-200);
+  color: var(--gray-600);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.smart-tag.smart-src-computed { background: var(--assist-bg-green); color: var(--color-success); }
+.smart-tag.smart-src-port { background: var(--assist-bg-purple, rgba(88, 86, 214, 0.12)); color: var(--color-primary); }
+.smart-tag.smart-src-missing { background: var(--assist-bg-orange); color: var(--color-warning); }
+
+.smart-missing {
+  font-size: 12px;
+  color: var(--color-warning);
+}
+
+.smart-foot .smart-import {
+  margin-left: auto;
+}
+
+.smart-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--space-sm);
+}
+
+/* ===== F4 扩展：运输方案页单价最低提示（order-plan 页；「全链路成本最优」专属③智能方案口径）===== */
+.cap-best {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--assist-bg-green);
+  color: var(--color-success);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+}
+
+.cost-hint {
+  margin-top: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--gray-200);
+  font-size: 12px;
+  color: var(--gray-600);
+  line-height: 1.7;
+}
+
+.cost-hint strong {
+  color: var(--color-success);
+  font-weight: 600;
+}
+
+
+/* ===== 鎶樺彔闈㈡澘锛氱櫧鑹插垎缁勫崱鐗囷紙鏂板缓璁㈠崟椤?page-order-new 鍚屾锛?===== */
+.page-order-new .flow-collapse {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  box-shadow: var(--shadow-card);
+  margin-bottom: 14px;
+}
+
+.page-order-new .flow-collapse > .collapse-head {
+  background: #ffffff;
+  padding: 16px 20px;
+  font-size: 17px;
+  font-weight: 600;
+  color: #1d1d1f;
+  transition: background-color 0.2s;
+}
+
+.page-order-new .flow-collapse > .collapse-head:hover { background: rgba(0, 0, 0, 0.02); }
+.page-order-new .flow-collapse > .collapse-head:active { background: rgba(0, 0, 0, 0.05); }
+.page-order-new .flow-collapse > .collapse-head .arrow { width: 16px; height: 16px; color: #86868b; }
+.page-order-new .flow-collapse > .collapse-head .head-extra { font-size: 13px; color: #86868b; }
+
+.page-order-new .flow-collapse > .collapse-body {
+  padding: 6px 20px 20px;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
 }

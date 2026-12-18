@@ -39,7 +39,11 @@ function psql(sql) {
   let r;
   if (detectDocker()) {
     r = spawnSync('docker', [
-      'exec', '-i', CONTAINER, 'psql',
+      'exec', '-i',
+      // 管道传入的 SQL 为 UTF-8 字节流，必须显式声明客户端编码，
+      // 否则 Windows 下 psql 按控制台代码页（GBK）解码，中文字符会被替换为 '?'
+      '-e', `PGCLIENTENCODING=UTF8`,
+      CONTAINER, 'psql',
       '-U', USER, '-d', DB,
       '-v', 'ON_ERROR_STOP=1', '-q', '-tA', '-f', '-',
     ], { input: sql, encoding: 'utf8' });
@@ -51,7 +55,10 @@ function psql(sql) {
       '-v', 'ON_ERROR_STOP=1', '-q', '-tA', '-f', '-',
     ], {
       input: sql, encoding: 'utf8',
-      env: Object.assign({}, process.env, { PGPASSWORD: process.env.SCMS_DB_PASSWORD || 'dev' })
+      env: Object.assign({}, process.env, {
+        PGPASSWORD: process.env.SCMS_DB_PASSWORD || 'dev',
+        PGCLIENTENCODING: 'UTF8'
+      })
     });
     if (r.error) throw new Error('docker 不可用，且本机 psql 执行失败（' + r.error.message + '）；请安装 PostgreSQL 并将 psql 加入 PATH');
   }

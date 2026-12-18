@@ -15,6 +15,7 @@
   // 港口管理指向 ports/（真功能模块）；其余带序号模块由门户页承接
   const NAV_ROUTES = {
     '首页': '/index.html',
+    '大屏指挥': '/screen/command.html',
     '客户管理': '/customers/customers.html',
     '订单管理': '/business/flow/order-new.html',
     '价格指数管理 / 汽运价格指数': '/price-index/truck.html',
@@ -38,6 +39,13 @@
     '仓储管理 / 供应商列表': '/warehouse/suppliers.html',
     '汽运车队': '/fleet/fleet.html',
     '钢厂管理': '/steel/steel.html',
+    // 财务管理：四个子项共用单页，按 tab 参数定位页签（带 query 便于每次点击都重新定位）
+    '财务管理 / 应收结算': '/finance/finance.html?tab=receivable',
+    '财务管理 / 应付结算': '/finance/finance.html?tab=payable',
+    '财务管理 / 发票管理': '/finance/finance.html?tab=invoice',
+    '财务管理 / 收付款与对账': '/finance/finance.html?tab=payment',
+    // 资金与成本核算为独立报表页（资金收支 + 成本费用 + 利润总额）
+    '财务管理 / 资金与成本核算': '/finance/reports.html',
     '合同管理 / 数据看板': '/contracts/dashboard.html',
     '合同管理 / 合同台账': '/contracts/contracts.html',
     '合同管理 / 合同模板': '/contracts/templates.html',

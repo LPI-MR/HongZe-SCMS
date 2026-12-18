@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>资金与成本核算 - 泓泽宜通 HongZe-SCMS</title>
+  <!-- 公共样式模板：全局变量 / 布局 / 导航 / 卡片 -->
+  <link rel="stylesheet" href="/css/common.css" />
+  <!-- 业务板块样式：台账 / 概览条 / 抽屉表单等通用组件 -->
+  <link rel="stylesheet" href="/business/business.css" />
+  <!-- 财务管理模块样式（含报表页面新增样式） -->
+  <link rel="stylesheet" href="finance.css" />
+  <!-- 登录守卫：未登录跳转 /login.html，按角色隔离页面（客户端不可见财务模块） -->
+  <script src="/common/auth-guard.js"></script>
+</head>
+<body class="lock-view">
+  <div class="layout">
+    <!-- 左侧公共导航栏 -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-name">泓泽宜通</div>
+        <div class="brand-sub">HongZe-SCMS</div>
+      </div>
+      <div id="navbar"></div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="main">
+      <section class="ledger">
+        <div class="ledger-header">
+          <div>
+            <div class="page-title">资金与成本核算</div>
+            <div class="page-desc">按期间归集业务资金收支与成本费用，自动计算资金结余与利润总额</div>
+          </div>
+          <div class="header-actions">
+            <input class="field-input rpt-period" type="month" id="period" title="核算期间" />
+            <button class="btn btn-ghost" id="exportBtn" type="button">导出 Excel</button>
+            <button class="btn btn-primary" id="addBtn" type="button">新增明细</button>
+          </div>
+        </div>
+
+        <div class="main-scroll">
+          <!-- 核算结果 KPI：随期间切换重绘 -->
+          <div class="fin-kpis" id="reportKpis"></div>
+
+          <!-- 两张报表：业务资金核算 / 成本核算 -->
+          <div class="rpt-grid">
+            <div class="ledger-card rpt-card">
+              <div class="ledger-banner">
+                <span class="banner-title" id="fundTitle">业务资金核算</span>
+                <span class="banner-stat">单位：元</span>
+              </div>
+              <div class="rpt-body" id="fundBody"></div>
+            </div>
+
+            <div class="ledger-card rpt-card">
+              <div class="ledger-banner">
+                <span class="banner-title" id="costTitle">成本核算</span>
+                <span class="banner-stat">单位：元</span>
+              </div>
+              <div class="rpt-body" id="costBody"></div>
+            </div>
+          </div>
+
+          <div class="rpt-note">
+            <b>口径说明：</b>业务资金核算按收付实现制统计当期资金收入与支出；成本核算按权责发生制归集主营业务收入、主营业务成本（含分供方运费与取送车费）、管理费用与财务费用；利润总额 = 主营业务收入 − 主营业务成本 − 管理费用 − 财务费用，全部合计由明细自动汇总。
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 新增明细抽屉 -->
+  <div class="drawer-mask" id="drawerMask" hidden>
+    <aside class="drawer">
+      <div class="drawer-header">
+        <span class="drawer-title" id="drawerTitle">新增核算明细</span>
+        <button class="drawer-close" id="drawerClose" type="button" aria-label="关闭">&times;</button>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+    </aside>
+  </div>
+
+  <!-- 导出 Excel 依赖库（本地离线） -->
+  <script src="/contracts/vendor/xlsx.full.min.js"></script>
+
+  <script src="/common/fetch.js"></script>
+  <script src="/common/hz-api.js"></script>
+  <!-- 报表数据层：按期间存 localStorage，合计由明细派生 -->
+  <script src="report-data.js?v=20261218a"></script>
+  <script src="reports.js?v=20261218a"></script>
+</body>
+</html>

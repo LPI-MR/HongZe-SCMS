@@ -403,6 +403,18 @@
     return write(KEYS.orders, next);
   }
 
+  // F8 局部补丁更新订单字段（读改写）：用于数据治理字段（staleDownstream / staleAck 等），
+  // 非状态字段不触发台账/航次联动
+  async function patchOrder(id, fields) {
+    const list = read(KEYS.orders);
+    const idx = list.findIndex(o => o.id === id);
+    if (idx < 0) return false;
+    const rec = Object.assign({}, list[idx], fields, { updatedAt: new Date().toISOString() });
+    const next = list.slice();
+    next[idx] = rec;
+    return write(KEYS.orders, next);
+  }
+
   // 执行状态流转：校验 STATUS_FLOW 规则，更新状态并写日志；非法流转或写失败返回 false
   async function transitionStatus(orderId, to, operator, role, remark) {
     const order = getOrder(orderId);
@@ -416,6 +428,104 @@
       fromStatus: from, toStatus: to, remark: remark || '',
     });
     return true;
+  }
+
+  /* ==================== 分配闸门校验（F4：环节推进前置校验，纯函数供单测） ==================== */
+
+  // 数量比对容差（防浮点误差）：差值绝对值不超过该值视为足额
+  const ALLOC_TOLERANCE = 0.01;
+
+  // 运力分配闸门（③完成方案）：ΣplannedQty 与货量差 |Δ|≤容差，且至少一行单价>0；返回 {ok, reason}
+  function validateCapacityAllocation(rows, tonnage) {
+    const list = Array.isArray(rows) ? rows : [];
+    const total = list.reduce((s, r) => s + (Number(r && r.plannedQty) || 0), 0);
+    const target = Number(tonnage) || 0;
+    if (total <= 0) return { ok: false, reason: '尚未分配任何运力数量，请先填写各通道分配数量' };
+    if (Math.abs(total - target) > ALLOC_TOLERANCE) {
+      return { ok: false, reason: '分配数量 ' + fmtNum(total) + ' 吨与货量 ' + fmtNum(target) + ' 吨不一致，请调整至足额分配后再完成' };
+    }
+    const hasPrice = list.some(r => (Number(r && r.price) || 0) > 0);
+    if (!hasPrice) {
+      return { ok: false, reason: '已分配运力但未填写单价，请至少为一条运力行填写单价后再完成' };
+    }
+    return { ok: true, reason: '' };
+  }
+
+  // 运输方案确认闸门（④确认方案）：非空 → 单批次足量（0 吨批次阻断）→ 批次-运力一致性（提供运力时）
+  // → 总量足额兜底。一致性规则：批次按 capacityId（旧数据回退 channelType）聚合，与运力行
+  // plannedQty 逐通道核对——④批次是「按③运力行拆分执行」，非二次自由分配
+  function validatePlanBatches(batches, tonnage, capacities) {
+    const list = Array.isArray(batches) ? batches : [];
+    if (!list.length) return { ok: false, reason: '尚未编制任何运输批次，请先添加批次后再确认' };
+    for (let i = 0; i < list.length; i++) {
+      if (!((Number(list[i] && list[i].qty) || 0) > 0)) {
+        return { ok: false, reason: '第 ' + ((list[i] && list[i].batchNo) || (i + 1)) + ' 批次运量为 0，请填写运量后再确认' };
+      }
+    }
+    const caps = Array.isArray(capacities) && capacities.length ? capacities : null;
+    if (caps) {
+      const strict = list.every(b => b && b.capacityId);   // 旧数据（无 capacityId）回退类型聚合
+      const batchSum = {};   // 批次侧聚合：key = capacityId（可解析时）或 type:channelType（旧数据/失效引用）
+      list.forEach(b => {
+        const cap = caps.find(c => c.id === b.capacityId);
+        const key = cap ? cap.id : ('type:' + (b.channelType || ''));
+        batchSum[key] = (batchSum[key] || 0) + (Number(b.qty) || 0);
+      });
+      // 失效引用优先报告（根因）：批次挂到已删除 / 变更的运力行
+      const orphan = list.find(b => b.capacityId && !caps.some(c => c.id === b.capacityId));
+      if (orphan) {
+        return { ok: false, reason: '批次通道与运力方案不一致（运力已变更），请重新选择批次通道后再确认' };
+      }
+      if (strict) {
+        // 覆盖检查：计划运量 > 0 的运力行必须被批次覆盖
+        for (let i = 0; i < caps.length; i++) {
+          const c = caps[i];
+          const planned = Number(c.plannedQty) || 0;
+          if (planned > 0 && !(batchSum[c.id] > 0)) {
+            return { ok: false, reason: '运力通道「' + channelLabel(c) + '」（计划 ' + fmtNum(planned) + ' 吨）未编制对应批次，请补齐后再确认' };
+          }
+        }
+        // 一致性检查：逐通道批次合计 = 运力计划运量（±容差）
+        for (let i = 0; i < caps.length; i++) {
+          const c = caps[i];
+          const planned = Number(c.plannedQty) || 0;
+          if (planned > 0 && Math.abs(batchSum[c.id] - planned) > ALLOC_TOLERANCE) {
+            return { ok: false, reason: '批次分配与运力方案不一致：通道「' + channelLabel(c) + '」批次合计 ' + fmtNum(batchSum[c.id]) + ' 吨，运力计划 ' + fmtNum(planned) + ' 吨，请调整一致后再确认' };
+          }
+        }
+        // 计划运量为 0 的运力行不应承载批次
+        const zeroPlan = caps.find(c => !((Number(c.plannedQty) || 0) > 0) && batchSum[c.id] > 0);
+        if (zeroPlan) {
+          return { ok: false, reason: '批次通道与运力方案不一致（通道「' + channelLabel(zeroPlan) + '」计划运量为 0），请重新选择批次通道后再确认' };
+        }
+      } else {
+        const capSum = {};   // 运力侧按类型聚合（仅计划运量 > 0 的行）
+        caps.forEach(c => {
+          const planned = Number(c.plannedQty) || 0;
+          if (planned > 0) capSum[c.channelType] = (capSum[c.channelType] || 0) + planned;
+        });
+        for (const t in capSum) {
+          const label = (CHANNEL_META[t] || {}).label || t;
+          if (!(batchSum['type:' + t] > 0)) {
+            return { ok: false, reason: '运力通道「' + label + '」（计划 ' + fmtNum(capSum[t]) + ' 吨）未编制对应批次，请补齐后再确认' };
+          }
+          if (Math.abs(batchSum['type:' + t] - capSum[t]) > ALLOC_TOLERANCE) {
+            return { ok: false, reason: '批次分配与运力方案不一致：通道「' + label + '」批次合计 ' + fmtNum(batchSum['type:' + t]) + ' 吨，运力计划 ' + fmtNum(capSum[t]) + ' 吨，请调整一致后再确认' };
+          }
+        }
+        const extra = list.find(b => !(capSum[b.channelType || ''] > 0));
+        if (extra) {
+          const label = (CHANNEL_META[extra.channelType] || {}).label || extra.channelType || '未知';
+          return { ok: false, reason: '批次通道「' + label + '」在运力方案中无计划运量，请重新选择批次通道后再确认' };
+        }
+      }
+    }
+    const total = list.reduce((s, b) => s + (Number(b && b.qty) || 0), 0);
+    const target = Number(tonnage) || 0;
+    if (Math.abs(total - target) > ALLOC_TOLERANCE) {
+      return { ok: false, reason: '批次合计 ' + fmtNum(total) + ' 吨与货量 ' + fmtNum(target) + ' 吨不一致，请调整至足额后再确认' };
+    }
+    return { ok: true, reason: '' };
   }
 
   /* ==================== 海运管理联动（R1：航运信息新增同步） ==================== */
@@ -783,6 +893,9 @@
     deleteOrder: deleteOrder,
     updateOrderStatus: updateOrderStatus,
     transitionStatus: transitionStatus,
+    patchOrder: patchOrder,
+    validateCapacityAllocation: validateCapacityAllocation,
+    validatePlanBatches: validatePlanBatches,
     getPort: getPort,
     upsertPort: upsertPort,
     listCapacities: listCapacities,

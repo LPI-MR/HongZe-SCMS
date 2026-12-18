@@ -172,6 +172,14 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // 业务附件（发票原件等）只允许走鉴权接口下载，禁止静态目录直链泄露
+  if (urlPath === '/uploads' || urlPath.indexOf('/uploads/') === 0) {
+    res.statusCode = 404;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.end('404 Not Found: ' + req.url);
+    return;
+  }
+
   let urlPathDecoded;
   try {
     urlPathDecoded = decodeURIComponent(urlPath);
