@@ -917,6 +917,8 @@
   // ===== 表格操作：详情 / 流转 / 编辑 / 终止 / 删除（事件委托） =====
   function initTableActions() {
     tbody.addEventListener('click', e => {
+      // 流程行按钮（带 data-flow-edit / data-flow-del）由 orders-flow.js 接管，此处跳过
+      if (e.target.closest('[data-flow-edit],[data-flow-del]')) return;
       const row = e.target.closest('tr[data-id]');
       if (!row) return;
       const id = row.dataset.id;

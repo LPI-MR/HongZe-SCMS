@@ -163,6 +163,15 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // 根路径默认进入登录页（预览入口）；?switch=1 使已登录会话也停留在登录页，
+  // 避免 login.js 自动跳回落地页导致预览看不到登录页
+  if (urlPath === '/') {
+    res.statusCode = 302;
+    res.setHeader('Location', '/login.html?switch=1');
+    res.end();
+    return;
+  }
+
   let urlPathDecoded;
   try {
     urlPathDecoded = decodeURIComponent(urlPath);
@@ -174,12 +183,7 @@ const server = http.createServer((req, res) => {
 
   // 依序尝试的候选路径
   const tries = [urlPathDecoded];
-  if (urlPathDecoded === '/') {
-    // 订单管理默认首屏（PRD F1：登录即建单）：根路径直接展示新建订单页；
-    // 原首页保留于 /index.html（经导航「首页」进入）
-    tries.push('/business/flow/order-new.html');
-    tries.push('/index.html');
-  } else if (urlPathDecoded.endsWith('/')) {
+  if (urlPathDecoded.endsWith('/')) {
     tries.push(urlPathDecoded + 'index.html');
   } else if (!path.extname(urlPathDecoded)) {
     tries.push(urlPathDecoded + '.html');

@@ -1164,18 +1164,6 @@ body.lock-view .ledger-table td a.flow-detail-link {
 
 body.lock-view .ledger-table td a.flow-detail-link:hover { text-decoration: underline; }
 
-body.lock-view .ledger-table .flow-del {
-  color: var(--color-danger);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 3px 10px;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-body.lock-view .ledger-table .flow-del:hover { background: rgba(255, 59, 48, 0.08); }
-
 /* --- 九态迷你进度点（行内 Apple 进度风格） --- */
 .stage-dots {
   display: inline-flex;

@@ -46,7 +46,8 @@
     '运输调度管理 / 车次实时进度': '/transport/progress.html',
     '运输调度管理 / 信息录入': '/transport/transport-entry.html',
     '运输调度管理 / 调度数据分析': '/analytics/dispatch.html',
-    '物流跟踪': '/transport/transport.html'
+    '物流跟踪': '/transport/transport.html',
+    '企业信息': '/profile.html'
   };
 
   // 当前页面路径规范化（兼容本地服务器的无后缀 clean URL）

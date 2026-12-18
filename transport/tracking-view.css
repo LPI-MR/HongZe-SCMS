@@ -158,7 +158,10 @@
   overflow: hidden;
 }
 .tv-card-info {
+  /* 纵向 flex：标题固定、指标区 flex:1 垂直居中于剩余空间 */
   flex: 1 1 55%;
+  display: flex;
+  flex-direction: column;
   padding: 10px 4px 10px 14px;
   min-width: 0;
 }

@@ -18,12 +18,13 @@
   var LOGIN_PAGE = '/login.html';
   var SIDEBAR_ID = 'hz-auth-user';
 
-  // 客户端（企业用户）页面白名单：首页 / 新建订单（下单全流程）/ 我的订单 / 物流跟踪；
+  // 客户端（企业用户）页面白名单：首页 / 新建订单（下单全流程）/ 我的订单 / 物流跟踪 / 企业信息；
   // 运营端（ops）不设限制，可访问全部模块
   var CLIENT_ALLOW_EXACT = [
     '/index.html',
     '/business/orders.html',
-    '/transport/transport.html'
+    '/transport/transport.html',
+    '/profile.html'
   ];
   var CLIENT_ALLOW_PREFIX = ['/business/flow/'];   // 订单管理：新建订单 / 港口 / 运力 / 运输方案 / 详情
 

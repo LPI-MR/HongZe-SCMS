@@ -322,6 +322,7 @@
       `${icon}总运量 <b>${dash || fmtTons(roadTons + railTons)}</b>${unit('吨')}`,
       `${icon}公路运输 <b>${dash || roadTons}</b>${unit('吨')}`,
       `${icon}铁路运输 <b>${dash || railTons}</b>${unit('吨')}`,
+      `${icon}未授权 <b>${dash || 0}</b>${unit('吨')}`,
       `${icon}在途吨数 <b>${dash || fmtTons(transitTons)}</b>${unit('吨')}`,
       `${icon}入库完成率 <b>${rate}</b>`,
     ].map(s => `<div class="tv-stat">${s}</div>`).join('');

@@ -51,7 +51,7 @@
     arrivalAtValue: $('f-arrivalAt-value'),
     wharfChips: $('wharf-chips'), wharfHint: $('wharf-hint'),
     vessel: $('f-vessel'),
-    pickupTime: $('f-pickupTime'), pickupPlan: $('f-pickupPlan'), customsNode: $('f-customsNode'),
+    pickupTime: $('f-pickupTime'),
     destStations: $('dest-stations'), destYards: $('dest-yards'), destSteels: $('dest-steels'),
     destPath: $('dest-path'), destClear: $('dest-clear'),
     vesselType: $('v-type'),
@@ -66,7 +66,7 @@
     mine: els.mine, category: els.category, cargoName: els.cargoName,
     cargoQuality: els.cargoQuality, tonnage: els.tonnage, price: els.price, port: els.port,
     arrivalAt: els.arrivalAt,
-    pickupTime: els.pickupTime, pickupPlan: els.pickupPlan, customsNode: els.customsNode,
+    pickupTime: els.pickupTime,
   };
 
   /* ==================== 页面状态 ==================== */
@@ -575,7 +575,7 @@
   // 提交全量校验：按 BR-O03 字段顺序定位首个错误并滚动聚焦
   function renderFormErrors(res) {
     ['mine', 'category', 'cargoName', 'cargoQuality', 'tonnage', 'price', 'port',
-      'arrivalAt', 'pickupTime', 'pickupPlan', 'customsNode', 'destination'].forEach(f => {
+      'arrivalAt', 'pickupTime', 'destination'].forEach(f => {
       const msg = res.errors[f] || '';
       if (msg) showHint(f, msg, 'err');
       else if (f !== 'mine' && f !== 'port') clearHint(f);
@@ -627,8 +627,6 @@
         consignee: $('v-consignee').value,
       },
       pickupTime: $('f-pickupTime').value,
-      pickupPlan: els.pickupPlan.value.trim(),
-      customsNode: els.customsNode.value.trim(),
     };
   }
 
@@ -686,8 +684,6 @@
     if (state.pickerArrival) state.pickerArrival.clear();
     els.vessel.value = '';
     els.pickupTime.value = '';
-    els.pickupPlan.value = '';
-    els.customsNode.value = '';
     state.wharfs = [];
     state.wharfsSyncedFor = null; // 强制重联动，回到「请先选择港口」空态
     syncWharfsToPort();

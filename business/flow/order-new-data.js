@@ -592,8 +592,6 @@
     check('arrivalAt', trimStr(p.arrivalAt) ? '' : '请选择到港日期');
     // 钢厂提货三要素（2026-12-15 调整为必填）
     check('pickupTime', trimStr(p.pickupTime) ? '' : '请选择钢厂提货时间');
-    check('pickupPlan', trimStr(p.pickupPlan) ? '' : '请填写提货计划（吨/天）');
-    check('customsNode', trimStr(p.customsNode) ? '' : '请填写报关节点');
     check('destination', validateDestination(p.destination, storage));
     var firstField = '';
     for (var i = 0; i < order.length; i++) {
@@ -735,9 +733,7 @@
         station: trimStr(dest.station),
         yard: trimStr(dest.yard),
         steel: trimStr(dest.steel),
-        pickupTime: trimStr(p.pickupTime),   // 钢厂提货时间（随 destination jsonb 落库）
-        pickupPlan: trimStr(p.pickupPlan),   // 提货计划
-        customsNode: trimStr(p.customsNode)  // 报关节点
+        pickupTime: trimStr(p.pickupTime)   // 钢厂提货时间（随 destination jsonb 落库）
       },
       customers: [{
         id: genId('cust'),
