@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>多式联运指挥中心 - 泓泽宜通 HongZe-SCMS</title>
+  <link rel="stylesheet" href="/screen/command.css" />
+  <script src="/common/auth-guard.js"></script>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="bg-map" aria-hidden="true"></div>
+    <div class="screen" id="screen">
+      <!-- ===== 顶部标题 ===== -->
+      <header class="sc-head">
+        <div class="brand">
+          <div class="brand-mark">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <path d="M3 16h18"/><path d="M5 16l2-5h10l2 5"/><path d="M9 11V7h6v4"/><path d="M3 20h18"/>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-name">泓泽宜通</div>
+            <div class="brand-sub">HONGZE SUPPLY CHAIN</div>
+          </div>
+        </div>
+
+        <div class="head-title">多式联运指挥中心</div>
+
+        <div class="head-right">
+          <span class="live"><i></i>数据实时同步 · <span id="updated">--:--:--</span></span>
+          <span class="clock" id="clock">--:--:--</span>
+          <a class="fs-btn" href="/index.html">返回系统</a>
+          <button class="fs-btn" id="fsBtn" type="button">全屏</button>
+        </div>
+      </header>
+
+      <!-- ===== KPI ===== -->
+      <section class="kpi-row" id="kpiRow"></section>
+
+      <!-- ===== 主体三列 ===== -->
+      <section class="main">
+        <aside class="col">
+          <div class="panel">
+            <h3>运输方式占比<em>按发运吨位</em></h3>
+            <div class="donut-wrap" id="modeDonut"></div>
+          </div>
+
+          <div class="panel">
+            <h3>订单状态分布<em>全量订单台账</em></h3>
+            <div class="bars" id="statusBars"></div>
+          </div>
+
+          <div class="panel flex1">
+            <h3>网络资源<em>在册节点</em></h3>
+            <div class="res-grid" id="resourceGrid"></div>
+          </div>
+        </aside>
+
+        <main class="col">
+          <div class="panel map-panel">
+            <h3>黄骅港 → 曹庄镇站 → 武安保税区<em>全程 430 公里 · 铁运 370 + 汽运 60</em></h3>
+            <div class="map-wrap">
+              <div class="map" id="map"></div>
+              <div class="hud hud-tl"><div class="hud-title">通道能力</div><div id="hudChannels"></div></div>
+              <div class="hud hud-tr"><div class="hud-title">起运港 · 黄骅港</div><div id="hudPort"></div></div>
+              <div class="hud hud-bl"><div class="hud-title">到达 · 武安保税区</div><div id="hudDest"></div></div>
+            </div>
+          </div>
+
+          <div class="panel table-panel">
+            <h3>在途车次监控<em>按发车时间倒序</em></h3>
+            <div class="trip-table">
+              <div class="tt-head">
+                <span>车次号</span><span>线路</span><span>品类</span>
+                <span>运输方式</span><span class="num">计划(吨)</span><span class="num">实发(吨)</span>
+              </div>
+              <div class="tt-body" id="tripBody"></div>
+            </div>
+          </div>
+        </main>
+
+        <aside class="col">
+          <div class="panel">
+            <h3>港口作业实况<em>年吞吐能力</em></h3>
+            <div id="portList"></div>
+          </div>
+
+          <div class="panel">
+            <h3>运力与合作方<em>铁路 / 仓储 / 车队</em></h3>
+            <div id="capacityList"></div>
+          </div>
+
+          <div class="panel flex1">
+            <h3>风险预警<em>超期 · 吨差 · 待确认</em></h3>
+            <div class="alert-list" id="alertList"></div>
+          </div>
+        </aside>
+      </section>
+
+      <!-- ===== 底部播报 ===== -->
+      <footer class="ticker">
+        <span class="ticker-label">实时动态</span>
+        <div class="ticker-track"><div class="ticker-move" id="ticker"></div></div>
+      </footer>
+    </div>
+  </div>
+
+  <script src="/common/hz-api.js"></script>
+  <script src="/common/hz-db.js"></script>
+  <script src="/screen/command.js"></script>
+</body>
+</html>

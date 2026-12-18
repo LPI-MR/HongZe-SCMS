@@ -5,6 +5,12 @@
     <span class="label">首页</span>
   </a>
 
+  <!-- 大屏指挥（运营端；客户端菜单由 applyRoleNav 裁剪后自动隐藏） -->
+  <a class="nav-item" data-path="大屏指挥">
+    <svg class="icon" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20h8M12 16.5V20"/></svg>
+    <span class="label">大屏指挥</span>
+  </a>
+
   <a class="nav-item" data-path="客户管理">
     <svg class="icon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.5c2.1.7 3.5 2.4 3.5 5"/></svg>
     <span class="label">客户管理</span>
@@ -65,6 +71,26 @@
           <a class="nav-sub-item" data-path="合同管理 / 数据看板">数据看板</a>
           <a class="nav-sub-item" data-path="合同管理 / 合同台账">合同台账</a>
           <a class="nav-sub-item" data-path="合同管理 / 合同模板">合同模板</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 财务管理（含二级菜单：应收 / 应付 / 发票 / 收付款对账） -->
+  <div class="nav-group">
+    <a class="nav-item has-children">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M3 7h18v13H3z"/><path d="M3 7l2-3h14l2 3"/><path d="M12 11v5"/><path d="M9.5 13.5h5"/></svg>
+      <span class="label">财务管理</span>
+      <svg class="arrow" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+    </a>
+    <div class="subnav">
+      <div class="subnav-inner">
+        <div class="subnav-list">
+          <a class="nav-sub-item" data-path="财务管理 / 应收结算" href="/finance/finance.html?tab=receivable">应收结算</a>
+          <a class="nav-sub-item" data-path="财务管理 / 应付结算" href="/finance/finance.html?tab=payable">应付结算</a>
+          <a class="nav-sub-item" data-path="财务管理 / 发票管理" href="/finance/finance.html?tab=invoice">发票管理</a>
+          <a class="nav-sub-item" data-path="财务管理 / 收付款与对账" href="/finance/finance.html?tab=payment">收付款与对账</a>
+          <a class="nav-sub-item" data-path="财务管理 / 资金与成本核算" href="/finance/reports.html">资金与成本核算</a>
         </div>
       </div>
     </div>
