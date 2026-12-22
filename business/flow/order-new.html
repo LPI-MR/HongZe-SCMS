@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
@@ -161,25 +161,15 @@
                 <label class="field-label">船名（选填）</label>
                 <input class="field-input" id="f-vessel" placeholder="如：远盛海 008" />
               </div>
-              <!-- 钢厂提货 / 报关节点（2026-12-15 新增：必填，随目的地一并落库） -->
+              <!-- 钢厂提货时间（随目的地一并落库） -->
               <div class="field" data-form-item="pickupTime">
                 <label class="field-label">钢厂提货时间<span class="req">*</span></label>
                 <input class="field-input" id="f-pickupTime" type="date" />
                 <div class="hint" data-hint="pickupTime"></div>
               </div>
-              <div class="field" data-form-item="pickupPlan">
-                <label class="field-label">提货计划（吨/天）<span class="req">*</span></label>
-                <input class="field-input" id="f-pickupPlan" placeholder="如：4000" />
-                <div class="hint" data-hint="pickupPlan"></div>
-              </div>
-              <div class="field" data-form-item="customsNode">
-                <label class="field-label">报关节点<span class="req">*</span></label>
-                <input class="field-input" id="f-customsNode" placeholder="如：2万吨报关" />
-                <div class="hint" data-hint="customsNode"></div>
-              </div>
               <!-- 目的地（三级框选 + 反向关联，span 全宽） -->
               <div class="field span-3" data-form-item="destination">
-                <label class="field-label">目的地<span class="req">*</span><span class="link-tag">客户管理</span></label>
+                <label class="field-label">目的地<span class="req">*</span></label>
                 <div class="dest-cascade" id="dest-cascade">
                   <div class="dest-col">
                     <div class="dest-col-head">铁路站</div>
@@ -331,10 +321,11 @@
   <script src="/common/units.js"></script>
   <!-- flow 模块共享数据层（订单落库 / 港口 / 运力 / 航次联动） -->
   <script src="/business/flow/flow-data.js?v=20261217a"></script>
+  <script src="/business/flow/flow-data.js?v=20261218a"></script>
   <!-- 通道模型底座（结构/计价/能力标准唯一来源，须先于数据层加载） -->
   <script src="/business/flow/channel-model.js?v=20261215a"></script>
   <!-- 订单管理新建订单数据层（登录主体 / 校验 / 智能方案 / 组装） -->
-  <script src="/business/flow/order-new-data.js?v=20261215e"></script>
+  <script src="/business/flow/order-new-data.js?v=20261218a"></script>
   <!-- 智能通道组合优化器（模块价格数据拼装 + 全链路成本排序） -->
   <script src="/business/flow/channel-optimizer.js?v=20261215a"></script>
   <!-- Apple 风格日期时间选择器（到港/发运时间） -->
@@ -344,6 +335,6 @@
   <!-- 客户数据层（BR-O11 客户库状态联动） -->
   <script src="/customers/data.js"></script>
   <!-- 本页交互逻辑 -->
-  <script src="/business/flow/order-new.js?v=20261215e"></script>
+  <script src="/business/flow/order-new.js?v=20261218a"></script>
 </body>
 </html>

@@ -16,6 +16,7 @@
 const db = require('./db');
 const engine = require('./engine');
 const auth = require('./auth');
+const invoiceUpload = require('./invoice-upload');
 const { RESOURCES } = require('./resources');
 const handlers = require('./handlers');
 
@@ -113,6 +114,34 @@ async function handleApi(req, res, pathname, search) {
     // 未登录直接访问 /api/bootstrap、/api/:res 一律 401，避免绕过登录页拉全量业务数据
     req.hzUser = await auth.sessionUser(req);
     if (!req.hzUser) return fail(res, 401, '未登录或登录已过期，请重新登录', 'UNAUTHENTICATED');
+
+    // --- /api/finance/invoices/*：财务发票上传档案（仅运营端）---
+    //   GET    /api/finance/invoices           档案列表
+    //   POST   /api/finance/invoices           multipart 上传（发票号 + 关联订单 + 文件）
+    //   GET    /api/finance/invoices/:id/file  预览 / 下载原件
+    //   DELETE /api/finance/invoices/:id       删除档案与文件
+    if (parts[1] === 'finance') {
+      if (req.hzUser.role !== 'ops') return fail(res, 403, '仅运营端账号可管理发票档案', 'FORBIDDEN');
+      if (parts[2] !== 'invoices') return fail(res, 404, '未知财务接口: ' + pathname, 'NOT_FOUND');
+
+      if (parts.length === 3) {
+        if (method === 'GET') return ok(res, await db.tx(invoiceUpload.list));
+        if (method === 'POST') return await invoiceUpload.upload(req, res);
+        return fail(res, 405, 'Method Not Allowed', 'METHOD');
+      }
+
+      if (parts.length === 4 && method === 'DELETE') {
+        const removed = await invoiceUpload.remove(decodeURIComponent(parts[3]));
+        if (!removed) return fail(res, 404, '发票档案不存在', 'NOT_FOUND');
+        return ok(res, removed);
+      }
+
+      if (parts.length === 5 && parts[4] === 'file' && method === 'GET') {
+        return await invoiceUpload.sendFile(req, res, decodeURIComponent(parts[3]), search || '');
+      }
+
+      return fail(res, 404, '未知财务接口: ' + pathname, 'NOT_FOUND');
+    }
 
     // --- /api/bootstrap ---
     if (parts[1] === 'bootstrap' && parts.length === 2) {

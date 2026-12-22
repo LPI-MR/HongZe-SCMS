@@ -5,19 +5,47 @@
     <span class="label">首页</span>
   </a>
 
-  <a class="nav-item" data-path="客户管理">
+  <!-- 大屏指挥（运营端专属；客户端菜单由 applyRoleNav 裁剪后自动隐藏） -->
+  <a class="nav-item" data-path="大屏指挥" data-ops-only>
+    <svg class="icon" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20h8M12 16.5V20"/></svg>
+    <span class="label">大屏指挥</span>
+  </a>
+
+  <a class="nav-item" data-path="客户管理" data-ops-only>
     <svg class="icon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.5c2.1.7 3.5 2.4 3.5 5"/></svg>
     <span class="label">客户管理</span>
   </a>
 
-  <!-- 订单管理（PRD F1：登录即建单，默认首屏直达新建订单） -->
-  <a class="nav-item" data-path="订单管理">
+  <!-- 订单管理（运营端，PRD F1：登录即建单，默认首屏直达新建订单） -->
+  <a class="nav-item" data-path="订单管理" data-ops-only>
     <svg class="icon" viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg>
     <span class="label">订单管理</span>
   </a>
 
-  <!-- 价格指数管理（含二级菜单） -->
-  <div class="nav-group">
+  <!-- ===== 客户端专属菜单（新建订单 / 我的订单 / 物流跟踪）===== -->
+  <!-- 新建订单：客户端下单入口（与运营端「订单管理」同页，路由键复用 data-path=订单管理） -->
+  <a class="nav-item" data-path="订单管理" data-client-only href="/business/flow/order-new.html">
+    <svg class="icon" viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M12 12v6M9 15h6"/></svg>
+    <span class="label">新建订单</span>
+  </a>
+  <!-- 我的订单：客户端订单列表（复用订单台账页；路由键复用 data-path=业务管理 / 订单台账） -->
+  <a class="nav-item" data-path="业务管理 / 订单台账" data-client-only href="/business/orders.html">
+    <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+    <span class="label">我的订单</span>
+  </a>
+  <!-- 物流跟踪：客户端运输链路可视化（复用调度看板页，KPI 区块按角色切换为流程图） -->
+  <a class="nav-item" data-path="物流跟踪" data-client-only href="/transport/transport.html">
+    <svg class="icon" viewBox="0 0 24 24"><path d="M2 6h12v11H2z"/><path d="M14 10h4l3 3.5V17h-7"/><circle cx="6.5" cy="18.5" r="1.8"/><circle cx="17" cy="18.5" r="1.8"/><path d="M4 9.5h8"/></svg>
+    <span class="label">物流跟踪</span>
+  </a>
+  <!-- 企业信息（客户端）：注册资料只读展示 -->
+  <a class="nav-item" data-path="企业信息" data-client-only href="/profile.html">
+    <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="3" width="12" height="18" rx="1.5"/><path d="M16 21h4V10h-4"/><path d="M8 7h.01M12 7h.01M8 11h.01M12 11h.01M8 15h.01M12 15h.01"/></svg>
+    <span class="label">企业信息</span>
+  </a>
+
+  <!-- 价格指数管理（含二级菜单，运营端专属） -->
+  <div class="nav-group" data-ops-only>
     <a class="nav-item has-children">
       <svg class="icon" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
       <span class="label">价格指数管理</span>
@@ -34,8 +62,8 @@
     </div>
   </div>
 
-  <!-- 业务管理（含二级菜单） -->
-  <div class="nav-group">
+  <!-- 业务管理（含二级菜单，运营端专属） -->
+  <div class="nav-group" data-ops-only>
     <a class="nav-item has-children">
       <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
       <span class="label">业务管理</span>
@@ -51,8 +79,8 @@
     </div>
   </div>
 
-  <!-- 运输调度管理（含二级菜单） -->
-  <div class="nav-group">
+  <!-- 运输调度管理（含二级菜单，运营端专属；客户端使用「物流跟踪」一级入口） -->
+  <div class="nav-group" data-ops-only>
     <a class="nav-item has-children">
       <svg class="icon" viewBox="0 0 24 24"><path d="M2 6h12v11H2z"/><path d="M14 10h4l3 3.5V17h-7"/><circle cx="6.5" cy="18.5" r="1.8"/><circle cx="17" cy="18.5" r="1.8"/></svg>
       <span class="label">运输调度管理</span>
@@ -62,16 +90,36 @@
       <div class="subnav-inner">
         <div class="subnav-list">
           <a class="nav-sub-item" data-path="运输调度管理 / 调度看板" href="/transport/transport.html">调度看板</a>
-          <a class="nav-sub-item" data-path="运输调度管理 / 车次实时进度" href="/transport/progress.html">车次实时进度</a>
+          <a class="nav-sub-item" data-path="运输调度管理 / 车次实时进度" data-ops-only href="/transport/progress.html">车次实时进度</a>
           <a class="nav-sub-item" data-path="运输调度管理 / 信息录入" href="/transport/transport-entry.html">信息录入</a>
-          <a class="nav-sub-item" data-path="运输调度管理 / 调度数据分析" href="/analytics/dispatch.html">调度数据分析</a>
+          <a class="nav-sub-item" data-path="运输调度管理 / 调度数据分析" data-ops-only href="/analytics/dispatch.html">调度数据分析</a>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 合同管理（含二级菜单） -->
-  <div class="nav-group">
+  <!-- 财务管理（含二级菜单：应收 / 应付 / 发票 / 收付款对账，运营端专属） -->
+  <div class="nav-group" data-ops-only>
+    <a class="nav-item has-children">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M3 7h18v13H3z"/><path d="M3 7l2-3h14l2 3"/><path d="M12 11v5"/><path d="M9.5 13.5h5"/></svg>
+      <span class="label">财务管理</span>
+      <svg class="arrow" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+    </a>
+    <div class="subnav">
+      <div class="subnav-inner">
+        <div class="subnav-list">
+          <a class="nav-sub-item" data-path="财务管理 / 应收结算" href="/finance/finance.html?tab=receivable">应收结算</a>
+          <a class="nav-sub-item" data-path="财务管理 / 应付结算" href="/finance/finance.html?tab=payable">应付结算</a>
+          <a class="nav-sub-item" data-path="财务管理 / 发票管理" href="/finance/finance.html?tab=invoice">发票管理</a>
+          <a class="nav-sub-item" data-path="财务管理 / 收付款与对账" href="/finance/finance.html?tab=payment">收付款与对账</a>
+          <a class="nav-sub-item" data-path="财务管理 / 资金与成本核算" href="/finance/reports.html">资金与成本核算</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 合同管理（含二级菜单，运营端专属） -->
+  <div class="nav-group" data-ops-only>
     <a class="nav-item has-children">
       <svg class="icon" viewBox="0 0 24 24"><path d="M8 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
       <span class="label">合同管理</span>
@@ -88,8 +136,8 @@
     </div>
   </div>
 
-  <!-- 财务管理（含二级菜单：结算管理 / 财务数据分析） -->
-  <div class="nav-group">
+  <!-- 财务管理（含二级菜单：结算管理 / 财务数据分析，运营端专属） -->
+  <div class="nav-group" data-ops-only>
     <a class="nav-item has-children">
       <svg class="icon" viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M2 20h20"/></svg>
       <span class="label">财务管理</span>
@@ -106,33 +154,33 @@
   </div>
 
   <!-- ===== 以下为新增的八大业务模块一级导航（带序号） ===== -->
-  <a class="nav-item" data-path="矿山管理">
+  <a class="nav-item" data-path="矿山管理" data-ops-only>
     <svg class="icon" viewBox="0 0 24 24"><path d="M3 20L10 6l4 7 3-4 4 11z"/><path d="M8 20l3-6"/></svg>
     <span class="label">1. 矿山管理</span>
   </a>
 
-  <a class="nav-item" data-path="海运管理">
+  <a class="nav-item" data-path="海运管理" data-ops-only>
     <svg class="icon" viewBox="0 0 24 24"><path d="M4 13h16l-2 5H6z"/><path d="M8 13V8h8v5"/><path d="M12 8V4"/><path d="M2 21c1.5-1.2 3-1.2 4.5 0s3 1.2 4.5 0 3-1.2 4.5 0 3 1.2 4.5 0"/></svg>
     <span class="label">2. 海运管理</span>
   </a>
 
-  <a class="nav-item" data-path="港口管理">
+  <a class="nav-item" data-path="港口管理" data-ops-only>
     <svg class="icon" viewBox="0 0 24 24"><path d="M5 21V5h11"/><path d="M5 9h8"/><path d="M16 5l5 4v3"/><path d="M19 12v4"/><circle cx="19" cy="18.5" r="2.5"/></svg>
     <span class="label">3. 港口管理</span>
   </a>
 
-  <a class="nav-item" data-path="铁路供应商管理">
+  <a class="nav-item" data-path="铁路供应商管理" data-ops-only>
     <svg class="icon" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="11" rx="2"/><path d="M5 9h14"/><path d="M9 14l-3 6"/><path d="M15 14l3 6"/><circle cx="9" cy="11.5" r="0.5"/><circle cx="15" cy="11.5" r="0.5"/></svg>
     <span class="label">5. 铁路供应商管理</span>
   </a>
 
-  <a class="nav-item" data-path="中转站点管理">
+  <a class="nav-item" data-path="中转站点管理" data-ops-only>
     <svg class="icon" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.2 7.4l2.8 8.2M15.8 7.4L13 15.6M8.5 6h7"/></svg>
     <span class="label">6. 中转站点管理</span>
   </a>
 
-  <!-- 仓储管理（含二级菜单：库存管理 / 进销存台账 / 保税报关 / 供应商列表） -->
-  <div class="nav-group">
+  <!-- 仓储管理（含二级菜单：库存管理 / 进销存台账 / 保税报关 / 供应商列表，运营端专属） -->
+  <div class="nav-group" data-ops-only>
     <a class="nav-item has-children">
       <svg class="icon" viewBox="0 0 24 24"><path d="M3 21V9l9-6 9 6v12"/><path d="M7 21v-6h10v6"/><path d="M7 18h10"/><path d="M3 21h18"/></svg>
       <span class="label">7. 仓储管理</span>
@@ -150,12 +198,12 @@
     </div>
   </div>
 
-  <a class="nav-item" data-path="汽运车队">
+  <a class="nav-item" data-path="汽运车队" data-ops-only>
     <svg class="icon" viewBox="0 0 24 24"><path d="M2 6h12v11H2z"/><path d="M14 10h4l3 3.5V17h-7"/><circle cx="6.5" cy="18.5" r="1.8"/><circle cx="17" cy="18.5" r="1.8"/></svg>
     <span class="label">8. 汽运车队</span>
   </a>
 
-  <a class="nav-item" data-path="钢厂管理">
+  <a class="nav-item" data-path="钢厂管理" data-ops-only>
     <svg class="icon" viewBox="0 0 24 24"><path d="M3 21V10l6 4v-4l6 4V6h6v15z"/><path d="M7 21v-3"/><path d="M12 21v-3"/><path d="M17 21v-3"/></svg>
     <span class="label">9. 钢厂管理</span>
   </a>

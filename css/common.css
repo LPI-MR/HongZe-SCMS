@@ -1334,3 +1334,17 @@ html {
     from { opacity: 0; }
   }
 }
+/* ===== 客户端视角裁剪（body[data-role=client] 由 common/fetch.js 写入） ===== */
+/* 新建订单页：流程步骤条只保留「录入订单」一步，客户端隐藏 */
+body[data-role="client"] .flow-steps { display: none; }
+
+/* 我的订单：操作列隐藏 流转 / 终止（编辑改为修改，由 orders.js 按角色输出） */
+body[data-role="client"] .row-act.advance,
+body[data-role="client"] .row-act.terminal { display: none; }
+
+/* 我的订单：隐藏 矿山 / 关联航次 两列（第 7、8 列）与状态列的履约阶段进度点 */
+body[data-role="client"] .ledger-table th:nth-child(7),
+body[data-role="client"] .ledger-table td:nth-child(7),
+body[data-role="client"] .ledger-table th:nth-child(8),
+body[data-role="client"] .ledger-table td:nth-child(8),
+body[data-role="client"] .stage-dots { display: none; }

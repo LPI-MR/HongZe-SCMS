@@ -43,13 +43,13 @@
     return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
   }
 
-  // 生成订单编号：HZ + yyyyMMdd + 4 位流水（按当日已有订单递增）
+  // 生成订单编号：DD + yyyyMMdd + 4 位流水（如 DD202612160001，按当日已有订单递增）
   function genOrderId() {
     const d = new Date();
     const ymd = d.getFullYear().toString() +
       String(d.getMonth() + 1).padStart(2, '0') +
       String(d.getDate()).padStart(2, '0');
-    const prefix = 'HZ' + ymd;
+    const prefix = 'DD' + ymd;
     const maxSeq = read(KEYS.orders).reduce((max, o) => {
       if (!o.id || o.id.indexOf(prefix) !== 0) return max;
       const n = Number(o.id.slice(prefix.length));

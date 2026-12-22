@@ -15,6 +15,7 @@
   // 港口管理指向 ports/（真功能模块）；其余带序号模块由门户页承接
   const NAV_ROUTES = {
     '首页': '/index.html',
+    '大屏指挥': '/screen/command.html',
     '客户管理': '/customers/customers.html',
     '订单管理': '/business/flow/order-new.html',
     '价格指数管理 / 汽运价格指数': '/price-index/truck.html',
@@ -38,6 +39,13 @@
     '仓储管理 / 供应商列表': '/warehouse/suppliers.html',
     '汽运车队': '/fleet/fleet.html',
     '钢厂管理': '/steel/steel.html',
+    // 财务管理：四个子项共用单页，按 tab 参数定位页签（带 query 便于每次点击都重新定位）
+    '财务管理 / 应收结算': '/finance/finance.html?tab=receivable',
+    '财务管理 / 应付结算': '/finance/finance.html?tab=payable',
+    '财务管理 / 发票管理': '/finance/finance.html?tab=invoice',
+    '财务管理 / 收付款与对账': '/finance/finance.html?tab=payment',
+    // 资金与成本核算为独立报表页（资金收支 + 成本费用 + 利润总额）
+    '财务管理 / 资金与成本核算': '/finance/reports.html',
     '合同管理 / 数据看板': '/contracts/dashboard.html',
     '合同管理 / 合同台账': '/contracts/contracts.html',
     '合同管理 / 合同模板': '/contracts/templates.html',
@@ -45,7 +53,9 @@
     '运输调度管理 / 调度看板': '/transport/transport.html',
     '运输调度管理 / 车次实时进度': '/transport/progress.html',
     '运输调度管理 / 信息录入': '/transport/transport-entry.html',
-    '运输调度管理 / 调度数据分析': '/analytics/dispatch.html'
+    '运输调度管理 / 调度数据分析': '/analytics/dispatch.html',
+    '物流跟踪': '/transport/transport.html',
+    '企业信息': '/profile.html'
   };
 
   // 当前页面路径规范化（兼容本地服务器的无后缀 clean URL）
@@ -158,32 +168,21 @@
     initSidebarCollapse();
   }
 
-  // ===== 按角色裁剪导航（客户端仅保留 首页 / 订单管理 / 运输调度管理）=====
+  // ===== 按角色裁剪导航（navbar.html 中 data-ops-only / data-client-only 标记）=====
   // 角色来源：common/auth-guard.js 校验通过后写入 window.HZAuth 并派发 hz:auth-ready
   // 注意：这里只做菜单可见性，访问控制以 auth-guard.js 的页面白名单 + 后端会话校验为准
-  const CLIENT_NAV_ALLOW = ['首页', '订单管理', '运输调度管理'];
-
-  function navLabel(node) {
-    const el = node.matches('.nav-group')
-      ? node.querySelector('.nav-item .label')
-      : node.querySelector('.label');
-    return el ? el.textContent.trim() : '';
-  }
-
   function applyRoleNav() {
     const nav = document.querySelector('.nav');
     const user = window.HZAuth && window.HZAuth.user;
     if (!nav || !user) return;
-    // 只处理 .nav 的一级子项（.nav-item / .nav-group），组内子菜单随父项显示
-    Array.prototype.forEach.call(nav.children, node => {
-      if (!node.matches('.nav-item, .nav-group')) return;
-      const label = navLabel(node);
-      if (!label) return;
-      const hide = user.role !== 'ops' && CLIENT_NAV_ALLOW.indexOf(label) === -1;
-      node.style.display = hide ? 'none' : '';
-      if (hide) node.dataset.roleHidden = '1';
-      else delete node.dataset.roleHidden;
-    });
+    const isOps = user.role === 'ops';
+    // 角色标记写入 body：页面级 CSS 可按 body[data-role] 做客户端视角裁剪
+    document.body.dataset.role = user.role;
+    const hide = el => { el.style.display = 'none'; el.dataset.roleHidden = '1'; };
+    const show = el => { el.style.display = ''; delete el.dataset.roleHidden; };
+    // 运营端：隐藏客户端专属项；客户端：隐藏运营端专属项（含未打标的默认隐藏逻辑见下）
+    nav.querySelectorAll('[data-ops-only]').forEach(el => (isOps ? show : hide)(el));
+    nav.querySelectorAll('[data-client-only]').forEach(el => (isOps ? hide : show)(el));
   }
 
   document.addEventListener('hz:auth-ready', applyRoleNav);

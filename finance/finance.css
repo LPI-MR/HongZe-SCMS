@@ -1,0 +1,378 @@
+/* ============================================================
+   财务管理模块独立样式
+   仅保留本模块特有定义：页签切换条 / KPI 汇总卡 / 台账列宽微调 /
+   行内操作配色。通用按钮、表格、抽屉、分页等由 common.css +
+   business.css 组件层提供。
+   ============================================================ */
+
+/* ===== 页签切换条 ===== */
+.fin-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: var(--space-md);
+  background: var(--gray-200);
+  border: 1px solid var(--gray-300);
+  border-radius: 10px;
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+
+.fin-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--gray-600);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fin-tab:hover { color: var(--gray-800); }
+
+.fin-tab.active {
+  background: var(--gray-100);
+  color: var(--color-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+/* 页签计数徽标 */
+.fin-tab-count {
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--gray-600);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.fin-tab.active .fin-tab-count {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+/* ===== KPI 汇总卡（四张一行，随页签切换重绘）===== */
+.fin-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+
+.fin-kpi {
+  position: relative;
+  padding: 16px 18px 14px;
+  background: var(--gray-100);
+  border: 1px solid var(--gray-300);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+/* 左侧色条：按指标语义着色 */
+.fin-kpi::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--c, var(--color-primary));
+}
+
+.fin-kpi.tone-blue   { --c: var(--color-primary); }
+.fin-kpi.tone-green  { --c: var(--color-success); }
+.fin-kpi.tone-orange { --c: var(--color-warning); }
+.fin-kpi.tone-red    { --c: var(--color-danger); }
+
+.fin-kpi .fk-label {
+  font-size: 13px;
+  color: var(--gray-500);
+}
+
+.fin-kpi .fk-value {
+  margin-top: 6px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--gray-800);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.fin-kpi .fk-note {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--gray-500);
+}
+
+.fin-kpi .fk-note b {
+  color: var(--c, var(--color-primary));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1200px) {
+  .fin-kpis { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ===== 表格列宽微调 ===== */
+.fin-table .col-action { width: 170px; text-align: center; }
+
+/* 发票页新增关联订单与原件操作，操作列加宽 */
+.fin-table.min-w-inv .col-action { width: 210px; }
+
+.fin-table.min-w-recv { min-width: 1480px; }
+.fin-table.min-w-pay  { min-width: 1300px; }
+.fin-table.min-w-inv  { min-width: 1620px; }
+.fin-table.min-w-flow { min-width: 1240px; }
+
+/* 金额列统一右对齐等宽数字 */
+.fin-table .col-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 状态标签组：主状态 + 逾期提示横向排列 */
+.fin-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 单号列：等宽数字便于对齐阅读 */
+.fin-table .fin-code {
+  color: var(--gray-800);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== 行内操作配色（详情 / 登记由 business.css 提供）===== */
+.row-act.issue { color: var(--color-primary); }
+.row-act.issue:hover {
+  background: var(--color-primary-light);
+  border-color: var(--color-primary);
+}
+
+.row-act.recon { color: var(--color-success); }
+.row-act.recon:hover {
+  background: var(--assist-bg-green);
+  border-color: var(--color-success);
+}
+
+.row-act.void,
+.row-act.unrecon { color: var(--color-danger); }
+
+.row-act.void:hover,
+.row-act.unrecon:hover {
+  background: var(--assist-bg-red);
+  border-color: var(--color-danger);
+}
+
+/* ===== 抽屉内辅助元素 ===== */
+/* 登记收付款的金额突出显示 */
+.fin-amount-hl {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--gray-800);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 抽屉内金额小计行 */
+.fin-sum-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  margin-top: var(--space-sm);
+  background: var(--gray-200);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  color: var(--gray-600);
+}
+
+.fin-sum-row b {
+  font-size: 16px;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 对账状态说明条 */
+.fin-recon-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--assist-bg-green);
+  color: var(--color-success);
+  font-size: 13px;
+}
+
+.fin-recon-tip.pending {
+  background: var(--assist-bg-orange);
+  color: var(--color-warning);
+}
+
+/* ===== 资金与成本核算报表 ===== */
+/* 期间选择器：与页头按钮同高，避免行高跳动 */
+.rpt-period {
+  width: 152px;
+  height: 34px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 两张报表并排：资金核算较窄，成本核算科目更多 */
+.rpt-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: var(--space-md);
+  align-items: start;
+}
+
+.rpt-card { overflow: hidden; }
+
+.rpt-body { padding: 2px 0 6px; }
+
+.rpt-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.rpt-table td {
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--gray-200);
+  vertical-align: middle;
+}
+
+.rpt-table tr:last-child td { border-bottom: none; }
+
+.rpt-table .amt {
+  width: 170px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.rpt-col-amt { width: 170px; }
+.rpt-col-act { width: 66px; }
+
+/* 科目标题行（资金收入 / 一、主营业务收入 …） */
+.rpt-sec td {
+  padding: 8px 18px;
+  background: var(--gray-200);
+  color: var(--gray-700);
+  font-weight: 600;
+}
+
+.rpt-name { color: var(--gray-800); }
+
+.rpt-remark {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--gray-500);
+}
+
+/* 科目合计行 */
+.rpt-total td {
+  background: var(--gray-100);
+  color: var(--gray-800);
+  font-weight: 600;
+}
+
+/* 资金结余 / 利润总额：结果行加底色，负数红色 */
+.rpt-result td {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.rpt-result.pos td {
+  background: var(--assist-bg-green);
+  color: var(--color-success);
+}
+
+.rpt-result.neg td {
+  background: var(--assist-bg-red);
+  color: var(--color-danger);
+}
+
+.rpt-act {
+  width: 66px;
+  text-align: right;
+}
+
+/* 删除按钮：默认淡化，悬停整行时显现，避免干扰阅读 */
+.rpt-del {
+  padding: 4px 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--gray-400);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.rpt-item:hover .rpt-del { opacity: 1; }
+
+.rpt-del:hover {
+  background: var(--assist-bg-red);
+  color: var(--color-danger);
+}
+
+.rpt-empty-row td {
+  padding: 16px 18px;
+  color: var(--gray-400);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* 口径说明 */
+.rpt-note {
+  margin-top: var(--space-md);
+  padding: 12px 16px;
+  border: 1px solid var(--gray-300);
+  border-radius: var(--radius-md);
+  background: var(--gray-200);
+  color: var(--gray-500);
+  font-size: 12.5px;
+  line-height: 1.8;
+}
+
+.rpt-note b { color: var(--gray-700); }
+
+/* ===== 窄屏适配 ===== */
+@media (max-width: 1200px) {
+  .rpt-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 900px) {
+  .fin-tabs { align-self: stretch; overflow-x: auto; }
+  .fin-tab { padding: 0 12px; }
+}
+
+@media (max-width: 680px) {
+  .fin-kpis { grid-template-columns: 1fr; }
+}
