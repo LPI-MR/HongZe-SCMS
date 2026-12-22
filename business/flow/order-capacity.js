@@ -62,6 +62,7 @@
     countTransit: $('count-transit'),
     roadSection: $('road-section'),
     smartSection: $('smart-section'),
+    ratioSection: $('ratio-section'),
     roadList: $('road-list'),
     countRoad: $('count-road'),
     footer: $('footer'),
@@ -93,6 +94,8 @@
     // 先用订单快照兜底，随后 refreshSmartChannels 以实时模块价格重算（消除过期快照）
     smartChannels = (order && order.smartPlan
       && Array.isArray(order.smartPlan.channels)) ? order.smartPlan.channels : [];
+    // 恢复订单保存的比例配置（缺省/损坏/合计≠100 时回退默认均分）
+    ratioCfg = loadRatioConfig();
     loadCapacities();
     // 认领已由建单预填的运力行（携 chanId），避免智能面板重复导入
     [].concat(allRows()).forEach(r => {
@@ -490,6 +493,198 @@
     els.mIdleNote.textContent = '铁路 ' + data.fmtNum(m.railIdle) + ' · 公路 ' + data.fmtNum(m.roadIdle);
   }
 
+  /* ==================== 运力分配比例（生成运力行统一规则） ==================== */
+
+  // 各方式占比（整数 %）：生成运力行 / 重算运量的唯一口径，Σ 须恰好 100 方可生成。
+  // 持久化在订单 capacityRatios 字段（防抖 patchOrder），重进页面自动恢复。
+  let ratioCfg = Object.assign({}, data.CAPACITY_RATIO_DEFAULT);
+  const RATIO_KEYS = data.RATIO_KEYS;
+  const ratioLabel = k => (data.CHANNEL_GROUP_META[k] || {}).label || k;
+
+  // 组合通道类型兜底解析（channelType 缺失时按 mode 归类）
+  function comboType(chan) {
+    return chan.channelType || (chan.mode === 'road_direct' ? 'road'
+      : (chan.mode === 'rail_transit' ? 'rail_transit' : 'rail_direct'));
+  }
+
+  // 读取订单保存的比例配置：缺省 / 结构损坏 / 合计≠100 时回退默认均分
+  function loadRatioConfig() {
+    const raw = order && order.capacityRatios;
+    const cfg = {};
+    let valid = !!(raw && typeof raw === 'object' && !Array.isArray(raw));
+    let sum = 0;
+    RATIO_KEYS.forEach(k => {
+      const v = valid ? Math.round(Number(raw[k])) : NaN;
+      if (!Number.isFinite(v) || v < 0 || v > 100) { valid = false; cfg[k] = 0; }
+      else { cfg[k] = v; sum += v; }
+    });
+    return (valid && sum === 100) ? cfg : Object.assign({}, data.CAPACITY_RATIO_DEFAULT);
+  }
+
+  // 方式占比对应的货量预览（1 位小数，方式级合计）
+  function previewQty(k) {
+    const cargo = Number(order.cargoTotal) || 0;
+    return Math.round(cargo * (Number(ratioCfg[k]) || 0) / 100 * 10) / 10;
+  }
+
+  // 生成 / 重算前置闸门：订单货量有效 + 占比合计严格 100%（未满足禁止生成，附明确提示）
+  function ratioGate() {
+    if (!(Number(order.cargoTotal) > 0)) {
+      return { ok: false, reason: '订单货量无效，无法按比例生成运力行' };
+    }
+    const sum = RATIO_KEYS.reduce((s, k) => s + (Number(ratioCfg[k]) || 0), 0);
+    if (sum !== 100) {
+      return { ok: false, reason: '运力分配比例合计为 ' + sum + '%，必须等于 100% 后才能生成运力行' };
+    }
+    return { ok: true, reason: '', pct: ratioCfg };
+  }
+
+  // 占比配置持久化（防抖）：随订单保存，页面重进恢复
+  let ratioSaveTimer = null;
+  function scheduleRatioSave() {
+    clearTimeout(ratioSaveTimer);
+    ratioSaveTimer = setTimeout(async () => {
+      await data.patchOrder(id, { capacityRatios: Object.assign({}, ratioCfg) });
+    }, 800);
+  }
+
+  // 智能卡片占比标签文本（0% 方式不可生成）
+  function ratioTagText(k) {
+    const pct = Number(ratioCfg[k]) || 0;
+    return pct > 0 && Number(order.cargoTotal) > 0
+      ? '占比 ' + pct + '% · ≈' + data.fmtNum(previewQty(k)) + ' 吨'
+      : '占比 0% · 不可生成';
+  }
+
+  // 按比例重算的汇总文本（仅列占比 > 0 的方式）
+  function ratioSummaryText() {
+    return RATIO_KEYS
+      .filter(k => ratioCfg[k] > 0)
+      .map(k => ratioLabel(k) + ' ' + data.fmtNum(previewQty(k)) + ' 吨')
+      .join(' · ');
+  }
+
+  // 全局按比例重算：以 ratioCfg + 订单货量为唯一口径重写全部运力行 plannedQty，
+  // 同型多行均摊（末行吸收余量），合计恰好等于货量 —— 杜绝总货运量占比超 100%
+  function applyRatioAllocation() {
+    const res = data.distributeCapacityByRatio(allRows(), ratioCfg, order.cargoTotal);
+    if (!res.ok) { toast(res.reason, 'error'); return false; }
+    allRows().forEach(r => { r.plannedQty = res.qtyById[r.id]; });
+    renderList('direct');
+    renderList('transit');
+    renderList('road');
+    refreshMetrics();
+    return true;
+  }
+
+  // 比例配置面板：一次性渲染（输入框不随操作重建，避免打断编辑），操作按钮即时生效
+  function renderRatioSection() {
+    const box = els.ratioSection;
+    if (!box) return;
+    const grid = RATIO_KEYS.map(k => {
+      const meta = data.CHANNEL_GROUP_META[k] || {};
+      return '<div class="ratio-item" style="border-left:3px solid ' + (meta.color || 'var(--gray-400)') + '">' +
+        '<div class="ratio-name">' + data.esc(ratioLabel(k)) + '</div>' +
+        '<div class="ratio-input-wrap">' +
+          '<input type="number" class="ratio-input" min="0" max="100" step="1" data-ratio="' + k + '" value="' + ratioCfg[k] + '" />' +
+          '<span class="ratio-pct">%</span>' +
+        '</div>' +
+        '<div class="ratio-qty" data-ratio-qty="' + k + '">—</div>' +
+        '</div>';
+    }).join('');
+    box.innerHTML = '<div class="panel-head">' +
+      '<span class="panel-title">运力分配比例</span>' +
+      '<span class="panel-sub">生成运力行 / 重算运量时按各方式占比分配货量 · 占比合计须等于 100% 方可生成</span>' +
+      '</div>' +
+      '<div class="ratio-grid">' + grid + '</div>' +
+      '<div class="ratio-ops">' +
+        '<span class="ratio-sum" id="ratio-sum"></span>' +
+        '<span class="ratio-flex"></span>' +
+        '<button type="button" class="btn-ghost btn-sm" id="ratio-equal" title="在当前占比 > 0 的方式之间均分">一键均分</button>' +
+        '<button type="button" class="btn-ghost btn-sm" id="ratio-reset" title="恢复默认规则：三种方式均分">重置</button>' +
+        '<button type="button" class="btn-primary btn-sm" id="ratio-apply">按比例重算运力行</button>' +
+      '</div>';
+    box.hidden = false;
+
+    box.querySelectorAll('.ratio-input').forEach(input => {
+      input.addEventListener('input', () => {
+        const k = input.getAttribute('data-ratio');
+        let v = Math.round(Number(input.value));
+        if (!Number.isFinite(v) || v < 0) v = 0;
+        if (v > 100) v = 100;
+        ratioCfg[k] = v;
+        refreshRatioPanel();
+        scheduleRatioSave();
+      });
+      input.addEventListener('blur', () => { input.value = ratioCfg[input.getAttribute('data-ratio')]; });
+    });
+
+    // 一键均分：在占比 > 0 的方式间均分（保留停用状态；全部为 0 时回退全部均分）
+    box.querySelector('#ratio-equal').addEventListener('click', () => {
+      const enabled = RATIO_KEYS.filter(k => ratioCfg[k] > 0);
+      const useKeys = enabled.length ? enabled : RATIO_KEYS.slice();
+      const base = Math.floor(100 / useKeys.length);
+      const rem = 100 - base * useKeys.length;
+      RATIO_KEYS.forEach(k => { ratioCfg[k] = 0; });
+      useKeys.forEach((k, i) => { ratioCfg[k] = base + (i < rem ? 1 : 0); });
+      syncRatioInputs();
+      refreshRatioPanel();
+      scheduleRatioSave();
+      toast('已在 ' + useKeys.length + ' 种启用方式间均分占比');
+    });
+
+    // 重置：恢复默认规则（三种方式均分，首位补余）
+    box.querySelector('#ratio-reset').addEventListener('click', () => {
+      Object.assign(ratioCfg, data.CAPACITY_RATIO_DEFAULT);
+      syncRatioInputs();
+      refreshRatioPanel();
+      scheduleRatioSave();
+      toast('已恢复默认分配比例（' + RATIO_KEYS.map(k => ratioLabel(k) + ' ' + ratioCfg[k] + '%').join(' / ') + '）');
+    });
+
+    // 按比例重算：把当前占比应用到全部既有运力行（无需再点生成）
+    box.querySelector('#ratio-apply').addEventListener('click', () => {
+      const gate = ratioGate();
+      if (!gate.ok) { toast(gate.reason, 'error'); return; }
+      if (!applyRatioAllocation()) return;
+      scheduleAutoSave();
+      toast('已按比例重算运力行：' + ratioSummaryText());
+    });
+
+    refreshRatioPanel();
+  }
+
+  // 刷新面板与关联展示：合计徽章 / 每方式预览吨数 / 智能卡片占比标签（定向更新，不重建输入框）
+  function refreshRatioPanel() {
+    const sum = RATIO_KEYS.reduce((s, k) => s + (Number(ratioCfg[k]) || 0), 0);
+    const sumEl = document.getElementById('ratio-sum');
+    if (sumEl) {
+      sumEl.textContent = sum === 100 ? '合计 100% ✓' : '合计 ' + sum + '% · 须等于 100% 方可生成';
+      sumEl.classList.toggle('ok', sum === 100);
+      sumEl.classList.toggle('bad', sum !== 100);
+    }
+    RATIO_KEYS.forEach(k => {
+      const qtyEl = document.querySelector('[data-ratio-qty="' + k + '"]');
+      if (qtyEl) {
+        qtyEl.textContent = ratioCfg[k] > 0 && Number(order.cargoTotal) > 0
+          ? '≈ ' + data.fmtNum(previewQty(k)) + ' 吨'
+          : '不参与分配';
+      }
+      document.querySelectorAll('[data-ratio-tag="' + k + '"]').forEach(el => {
+        el.textContent = ratioTagText(k);
+        el.classList.toggle('ratio-zero', !(ratioCfg[k] > 0));
+      });
+    });
+  }
+
+  function syncRatioInputs() {
+    const box = els.ratioSection;
+    if (!box) return;
+    box.querySelectorAll('.ratio-input').forEach(input => {
+      input.value = ratioCfg[input.getAttribute('data-ratio')];
+    });
+  }
+
   /* ==================== 智能通道推荐（F4 扩展） ==================== */
 
   // 订单智能方案保存的通道组合（全链路总成本升序，order-new 页生成；
@@ -507,16 +702,27 @@
       !Number(r.idleCapacity) && !Number(r.plannedQty) && !Number(r.price)) || null;
   }
 
-  // 按组合生成/填充一条运力行：映射口径统一来自 order-new-data 的共享实现
-  function importCombo(chan) {
-    if (!chan || importedChanIds[chan.id]) return;
-    const type = chan.channelType || (chan.mode === 'road_direct' ? 'road'
-      : (chan.mode === 'rail_transit' ? 'rail_transit' : 'rail_direct'));
+  // 按组合生成/填充一条运力行：映射口径统一来自 order-new-data 的共享实现。
+  // 所有生成路径统一走比例闸门（货量有效 + Σ占比=100% + 该方式占比>0），
+  // 生成后按比例全局重算各行计划运量（含新行），杜绝总货运量占比超 100%。
+  // opts.quiet：批量导入时不逐条 toast（由调用方统一汇总）；返回是否生成成功
+  function importCombo(chan, opts) {
+    opts = opts || {};
+    if (!chan || importedChanIds[chan.id]) return true;   // 已生成视为成功（幂等，供批量统计）
+    const type = comboType(chan);
     const kind = TYPE_TO_KIND[type];
-    if (!kind) return;
+    if (!kind) return false;
+    const rKey = data.toChannelGroup(type);
+
+    const gate = ratioGate();
+    if (!gate.ok) { if (!opts.quiet) toast(gate.reason, 'error'); return false; }
+    if (!(Number(ratioCfg[rKey]) > 0)) {
+      if (!opts.quiet) toast('「' + ratioLabel(rKey) + '」分配占比为 0%，请先在比例配置中调整后再生成', 'error');
+      return false;
+    }
 
     const built = ON.buildCapacityRowFromCombo(chan, order); // 与建单预填同一映射
-    if (!built) return;
+    if (!built) return false;
     const holder = takePlaceholder(kind);
     let row;
     if (holder) {
@@ -527,16 +733,18 @@
       KINDS[kind].list.push(built);
       row = built;
     }
-    renderList(kind);
 
     const priced = chan.totalCost != null;
     importedChanIds[chan.id] = true;
+    applyRatioAllocation();       // 按比例重算全部运力行（含新行）并刷新列表与指标
     renderSmartSection();
-    refreshMetrics();
     scheduleAutoSave();
-    toast(priced
-      ? '已按「' + chan.label + '」生成运力行，价格 ' + row.price + ' 元/吨 随组合自动带入'
-      : '已带入「' + chan.label + '」路径：该组合费率缺失，运价需人工补充', priced ? '' : 'error');
+    if (!opts.quiet) {
+      toast(priced
+        ? '已按「' + chan.label + '」生成运力行，价格 ' + row.price + ' 元/吨 随组合自动带入；已按比例重算（' + ratioSummaryText() + '）'
+        : '已带入「' + chan.label + '」路径：该组合费率缺失，运价需人工补充', priced ? '' : 'error');
+    }
+    return true;
   }
 
   const SMART_SRC_TEXT = {
@@ -579,6 +787,13 @@
     }
   }
 
+  // 组合卡片占比标签：随比例配置实时更新（refreshRatioPanel 定向刷新）
+  function ratioTagHtml(chan) {
+    const rKey = data.toChannelGroup(comboType(chan));
+    return '<span class="smart-tag ratio-tag' + (!(Number(ratioCfg[rKey]) > 0) ? ' ratio-zero' : '') +
+      '" data-ratio-tag="' + rKey + '">' + ratioTagText(rKey) + '</span>';
+  }
+
   // 智能通道推荐面板（无组合数据时整节隐藏，不影响原手工流程）
   function renderSmartSection() {
     const box = els.smartSection;
@@ -617,6 +832,7 @@
           '<div class="smart-path">' + data.esc(chan.path) + '</div>' +
           '<div class="smart-foot">' +
           (qtyText ? '<span class="smart-tag">' + data.esc(qtyText) + '</span>' : '') +
+          ratioTagHtml(chan) +
           (chan.basis ? '<span class="smart-tag">' + data.esc(chan.basis) + '</span>' : '') +
           '<span class="smart-tag ' + tag.cls + '">' + tag.text + '</span>' +
           (chan.missingLegs && chan.missingLegs.length
@@ -641,7 +857,25 @@
     const allBtn = box.querySelector('#smart-import-all');
     if (allBtn) {
       allBtn.addEventListener('click', () => {
-        smartChannels.forEach(importCombo); // 已按总成本升序，依次导入
+        // 比例闸门：Σ占比须恰好 100%（统一口径，未满足禁止生成）
+        const gate = ratioGate();
+        if (!gate.ok) { toast(gate.reason, 'error'); return; }
+        // 已按总成本升序，依次导入；占比 0% 的方式跳过（0% 生成的 0 吨运力无意义）
+        let done = 0;
+        const skipped = [];
+        smartChannels.forEach(chan => {
+          if (importedChanIds[chan.id]) return;
+          const rKey = data.toChannelGroup(comboType(chan));
+          if (!(Number(ratioCfg[rKey]) > 0)) { skipped.push(chan.label); return; }
+          if (importCombo(chan, { quiet: true })) done++;
+        });
+        renderSmartSection();
+        if (done) {
+          toast('已按比例依次生成 ' + done + ' 条运力行（' + ratioSummaryText() + '）' +
+            (skipped.length ? '；已跳过占比 0% 的方式：' + skipped.join('、') : ''));
+        } else if (skipped.length) {
+          toast('未生成任何运力行：下列方式占比为 0%，请先在比例配置中调整 —— ' + skipped.join('、'), 'error');
+        }
       });
     }
   }
@@ -874,6 +1108,7 @@
     renderList('transit');
     renderList('road');
     refreshMetrics();
+    renderRatioSection();
     renderSmartSection();
     // F4 按钮准入：「完成方案」仅在待运力（capacity）状态可推；
     // 方案编制中（plan）及后续状态由④运输方案页确认推进，③保存数据即可

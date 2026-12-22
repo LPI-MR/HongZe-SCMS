@@ -209,6 +209,107 @@ test('F4 ④闸门：旧数据（无 capacityId）按 channelType 聚合一致 �
   assert.equal(r.ok, true);
 });
 
+/* ==================== 运力分配比例（生成运力行统一规则） ==================== */
+
+test('比例分配：占比合计≠100 → 阻断并提示', () => {
+  const rows = [capRowFull('C1', 'rail_direct', 0, 30)];
+  const r = data.distributeCapacityByRatio(rows, { rail_direct: 90, rail_transit: 0, road: 0 }, 1000);
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /合计为 90%.*等于 100%/);
+});
+
+test('比例分配：占比越界（>100 / 负数）→ 阻断', () => {
+  const rows = [capRowFull('C1', 'road', 0, 25)];
+  assert.equal(data.distributeCapacityByRatio(rows, { rail_direct: 101, rail_transit: 0, road: 0 }, 1000).ok, false);
+  assert.equal(data.distributeCapacityByRatio(rows, { rail_direct: -1, rail_transit: 101, road: 0 }, 1000).ok, false);
+});
+
+test('比例分配：订单货量无效 → 阻断', () => {
+  const rows = [capRowFull('C1', 'road', 0, 25)];
+  const r = data.distributeCapacityByRatio(rows, { rail_direct: 34, rail_transit: 33, road: 33 }, 0);
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /货量无效/);
+});
+
+test('比例分配：三方式单行按占比取量，全局合计=货量', () => {
+  const rows = [
+    capRowFull('C1', 'rail_direct', 0, 30),
+    capRowFull('C2', 'rail_transit', 0, 28),
+    capRowFull('C3', 'road', 0, 25),
+  ];
+  const r = data.distributeCapacityByRatio(rows, { rail_direct: 40, rail_transit: 40, road: 20 }, 10000);
+  assert.equal(r.ok, true);
+  assert.equal(r.qtyById.C1, 4000);
+  assert.equal(r.qtyById.C2, 4000);
+  assert.equal(r.qtyById.C3, 2000);
+  assert.equal(r.groupQty.rail_direct, 4000);
+});
+
+test('比例分配：同型多行均摊且末行吸收余量', () => {
+  const rows = [
+    capRowFull('C1', 'rail_transit', 0, 28),
+    capRowFull('C2', 'rail_transit', 0, 28),
+    capRowFull('C3', 'rail_transit', 0, 28),
+  ];
+  const r = data.distributeCapacityByRatio(rows, { rail_direct: 0, rail_transit: 100, road: 0 }, 1000);
+  assert.equal(r.ok, true);
+  assert.equal(r.qtyById.C1, 333.33);
+  assert.equal(r.qtyById.C2, 333.33);
+  assert.equal(r.qtyById.C3, 333.34);
+});
+
+test('比例分配：1 位小数货量下全局合计误差可忽略', () => {
+  const rows = [
+    capRowFull('C1', 'rail_direct', 0, 30),
+    capRowFull('C2', 'rail_transit', 0, 28),
+    capRowFull('C3', 'road', 0, 25),
+  ];
+  const r = data.distributeCapacityByRatio(rows, { rail_direct: 34, rail_transit: 33, road: 33 }, 10000.5);
+  assert.equal(r.ok, true);
+  const sum = r.qtyById.C1 + r.qtyById.C2 + r.qtyById.C3;
+  assert.ok(Math.abs(sum - 10000.5) < 0.001);
+});
+
+test('比例分配：历史通道类型（rail_caozhuang）归入公铁联运组', () => {
+  const rows = [capRowFull('C1', 'rail_caozhuang', 0, 28)];
+  const r = data.distributeCapacityByRatio(rows, { rail_direct: 0, rail_transit: 100, road: 0 }, 800);
+  assert.equal(r.ok, true);
+  assert.equal(r.qtyById.C1, 800);
+});
+
+test('比例分配：占比 0% 方式的既有运力行清零', () => {
+  const rows = [
+    capRowFull('C1', 'road', 5000, 25),
+    capRowFull('C2', 'rail_direct', 5000, 30),
+  ];
+  const r = data.distributeCapacityByRatio(rows, { rail_direct: 100, rail_transit: 0, road: 0 }, 10000);
+  assert.equal(r.ok, true);
+  assert.equal(r.qtyById.C1, 0);
+  assert.equal(r.qtyById.C2, 10000);
+});
+
+test('比例分配：未知通道类型 → 阻断（可扩展性护栏）', () => {
+  const rows = [capRowFull('C1', 'air', 0, 10)];
+  const r = data.distributeCapacityByRatio(rows, { rail_direct: 34, rail_transit: 33, road: 33 }, 1000);
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /未纳入占比配置/);
+});
+
+test('比例分配：缺少 id 的运力行 → 阻断', () => {
+  const rows = [{ channelType: 'road', plannedQty: 0 }];
+  const r = data.distributeCapacityByRatio(rows, { rail_direct: 34, rail_transit: 33, road: 33 }, 1000);
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /缺少 id/);
+});
+
+test('比例分配：默认比例常量三方式均分且合计恰为 100', () => {
+  const cfg = data.CAPACITY_RATIO_DEFAULT;
+  assert.equal(data.RATIO_KEYS.reduce((s, k) => s + cfg[k], 0), 100);
+  assert.equal(cfg.rail_direct, 34);
+  assert.equal(cfg.rail_transit, 33);
+  assert.equal(cfg.road, 33);
+});
+
 /* ==================== F1：transitionStatus 线性流转 ==================== */
 
 test('F1 线性链 port→capacity→plan→pending_confirm（非 admin）+ 操作日志', async () => {

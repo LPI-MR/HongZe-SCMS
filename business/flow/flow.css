@@ -2349,6 +2349,89 @@ body.lock-view {
   padding-top: var(--space-sm);
 }
 
+/* ===== 运力分配比例面板（order-capacity 页；生成运力行统一走占比规则）===== */
+.ratio-grid {
+  display: flex;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding: var(--space-sm) 0;
+}
+
+.ratio-item {
+  flex: 1;
+  min-width: 150px;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--gray-300);
+  border-radius: var(--radius-lg);
+  background: var(--gray-100);
+}
+
+.ratio-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gray-600);
+  margin-bottom: 6px;
+}
+
+.ratio-input-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.ratio-input {
+  width: 76px;
+  padding: 4px 8px;
+  border: 1px solid var(--gray-300);
+  border-radius: var(--radius-sm);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--gray-800);
+  background: #fff;
+  outline: none;
+}
+
+.ratio-input:focus {
+  border-color: var(--color-primary);
+}
+
+.ratio-pct {
+  font-size: 13px;
+  color: var(--gray-500);
+}
+
+.ratio-qty {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--gray-500);
+}
+
+.ratio-ops {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding-top: var(--space-sm);
+}
+
+.ratio-flex {
+  flex: 1;
+}
+
+.ratio-sum {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ratio-sum.ok { color: var(--color-success); }
+.ratio-sum.bad { color: var(--color-danger); }
+
+/* 智能卡片占比标签：0% 方式高亮警示（不可生成） */
+.smart-tag.ratio-zero {
+  background: var(--assist-bg-orange);
+  color: var(--color-warning);
+}
+
 /* ===== F4 扩展：运输方案页单价最低提示（order-plan 页；「全链路成本最优」专属③智能方案口径）===== */
 .cap-best {
   display: inline-block;
