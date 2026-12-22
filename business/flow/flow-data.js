@@ -451,6 +451,83 @@
     return { ok: true, reason: '' };
   }
 
+  /* ==================== 运力分配比例（生成运力行统一规则，纯函数供单测） ==================== */
+
+  // 占比配置键（通道大类）：与 CHANNEL_GROUP_META 对齐；后续新增运力方式时在此扩展即可
+  const RATIO_KEYS = ['rail_direct', 'rail_transit', 'road'];
+
+  // 默认分配比例：全部方式均分（首位补余），页面「重置」恢复到此规则
+  const CAPACITY_RATIO_DEFAULT = (function () {
+    const base = Math.floor(100 / RATIO_KEYS.length);
+    const rem = 100 - base * RATIO_KEYS.length;
+    const cfg = {};
+    RATIO_KEYS.forEach((k, i) => { cfg[k] = base + (i < rem ? 1 : 0); });
+    return cfg;
+  })();
+
+  // 按比例把订单货量分配到各运力行（生成运力行 / 重算运量的唯一口径）：
+  //   rows       [{id, channelType, ...}] 全部运力行，按通道大类聚合（严格映射见下，
+  //              兼容 rail_caozhuang / rail_xingtai 历史类型）
+  //   ratios     {rail_direct, rail_transit, road} 整数占比，Σ 必须恰好 100
+  //   cargoTotal 订单货量（>0）
+  // 组内多行均摊：前 n-1 行取两位小数均值，末行吸收余量，保证全局合计恰好等于货量。
+  // 返回 {ok, reason, qtyById, groupQty}；ok=true 时 qtyById[id] 为该行计划运量。
+  function distributeCapacityByRatio(rows, ratios, cargoTotal) {
+    const list = Array.isArray(rows) ? rows : [];
+    const target = Number(cargoTotal) || 0;
+    if (!(target > 0)) return { ok: false, reason: '订单货量无效，无法按比例分配运力' };
+    const pct = {};
+    let sum = 0;
+    for (let i = 0; i < RATIO_KEYS.length; i++) {
+      const k = RATIO_KEYS[i];
+      const v = Math.round(Number(ratios && ratios[k]) || 0);
+      if (v < 0 || v > 100) return { ok: false, reason: '「' + k + '」占比配置无效（需为 0-100 的数值）' };
+      pct[k] = v;
+      sum += v;
+    }
+    if (sum !== 100) return { ok: false, reason: '运力分配比例合计为 ' + sum + '%，必须等于 100% 后才能生成' };
+    // 严格类型映射：仅接受占比配置内三种大类与既有联运历史类型；
+    // 未来新增运力方式在此显式登记即可，未知类型直接阻断（避免被静默归组错算）
+    const RATIO_TYPE_MAP = {
+      rail_direct: 'rail_direct',
+      road: 'road',
+      rail_transit: 'rail_transit',
+      rail_caozhuang: 'rail_transit',
+      rail_xingtai: 'rail_transit',
+    };
+    const groups = {};
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      if (!r || !r.id) return { ok: false, reason: '存在缺少 id 的运力行，无法分配' };
+      const g = RATIO_TYPE_MAP[r.channelType];
+      if (!g) {
+        return { ok: false, reason: '存在未纳入占比配置的通道类型「' + ((r && r.channelType) || '未知') + '」，无法分配' };
+      }
+      (groups[g] = groups[g] || []).push(r);
+    }
+    const qtyById = {};
+    const groupQty = {};
+    for (let i = 0; i < RATIO_KEYS.length; i++) {
+      const k = RATIO_KEYS[i];
+      const rs = groups[k] || [];
+      const tgt = target * pct[k] / 100;
+      groupQty[k] = rs.length ? Math.round(tgt * 1000) / 1000 : 0;
+      if (!rs.length) continue;
+      if (tgt <= 0) {
+        // 占比 0% 的方式：已存在运力行的计划运量清零（不参与货量分配）
+        rs.forEach(r => { qtyById[r.id] = 0; });
+        continue;
+      }
+      const unit = Math.round(tgt / rs.length * 100) / 100;
+      let acc = 0;
+      for (let j = 0; j < rs.length; j++) {
+        if (j < rs.length - 1) { qtyById[rs[j].id] = unit; acc += unit; }
+        else qtyById[rs[j].id] = Math.round((tgt - acc) * 1000) / 1000;
+      }
+    }
+    return { ok: true, reason: '', qtyById: qtyById, groupQty: groupQty };
+  }
+
   // 运输方案确认闸门（④确认方案）：非空 → 单批次足量（0 吨批次阻断）→ 批次-运力一致性（提供运力时）
   // → 总量足额兜底。一致性规则：批次按 capacityId（旧数据回退 channelType）聚合，与运力行
   // plannedQty 逐通道核对——④批次是「按③运力行拆分执行」，非二次自由分配
@@ -896,6 +973,9 @@
     patchOrder: patchOrder,
     validateCapacityAllocation: validateCapacityAllocation,
     validatePlanBatches: validatePlanBatches,
+    RATIO_KEYS: RATIO_KEYS,
+    CAPACITY_RATIO_DEFAULT: CAPACITY_RATIO_DEFAULT,
+    distributeCapacityByRatio: distributeCapacityByRatio,
     getPort: getPort,
     upsertPort: upsertPort,
     listCapacities: listCapacities,
